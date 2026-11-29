@@ -138,6 +138,7 @@ body {
     height: 96px;
     margin: 0 auto 14px;
     border-radius: 50%;
+    overflow: hidden;
     background: var(--bg-card);
     border: 3px solid var(--pet-accent);
     display: flex;
@@ -146,11 +147,10 @@ body {
     box-shadow: 0 8px 24px var(--pet-accent-soft);
 }
 
-.pet-avatar-large .pet-avatar-img,
 .pet-avatar-img {
-    width: 72px;
-    height: 72px;
-    border-radius: 50%;
+    display: block;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
 }
 
@@ -307,28 +307,23 @@ body {
     font-size: 11px;
 }
 
-.status-idle .pet-avatar-img,
-.status-idle .pet-emoji-text {
+.pet-avatar-large.status-idle {
     animation: petBreath 2.8s ease-in-out infinite;
 }
 
-.status-happy .pet-avatar-img,
-.status-happy .pet-emoji-text {
+.pet-avatar-large.status-happy {
     animation: petHappy 0.9s ease-in-out infinite;
 }
 
-.status-lonely .pet-avatar-img,
-.status-lonely .pet-emoji-text {
+.pet-avatar-large.status-lonely {
     animation: petLonely 2.6s ease-in-out infinite;
 }
 
-.status-sleepy .pet-avatar-img,
-.status-sleepy .pet-emoji-text {
+.pet-avatar-large.status-sleepy {
     animation: petSleepy 2.4s ease-in-out infinite;
 }
 
-.status-studying .pet-avatar-img,
-.status-studying .pet-emoji-text {
+.pet-avatar-large.status-studying {
     animation: petStudying 1.8s ease-in-out infinite;
 }
 
@@ -599,12 +594,6 @@ body {
     flex-shrink: 0;
     overflow: hidden;
     box-shadow: 0 4px 12px rgba(80, 55, 30, 0.08);
-}
-
-.pet-avatar .pet-avatar-img {
-    width: 100%;
-    height: 100%;
-    border-radius: 0;
 }
 
 .pet-emoji-small {

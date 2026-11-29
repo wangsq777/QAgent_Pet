@@ -435,11 +435,11 @@ const API = {
     },
 
     // ============ 陪我学（GitHub 开源项目教学）============
-    async analyzeLearningRepo(petId, githubUrl) {
+    async analyzeLearningRepo(petId, githubUrl, studyMode) {
         const response = await fetch(`${API_BASE}/learning/analyze`, {
             method: 'POST',
             headers: buildHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ pet_id: petId, github_url: githubUrl })
+            body: JSON.stringify({ pet_id: petId, github_url: githubUrl, study_mode: studyMode })
         });
 
         if (!response.ok) {
@@ -450,11 +450,11 @@ const API = {
         return await response.json();
     },
 
-    async createLearningSession(petId, githubUrl, outline) {
+    async createLearningSession(petId, githubUrl, outline, revision, studyMode) {
         const response = await fetch(`${API_BASE}/learning/sessions`, {
             method: 'POST',
             headers: buildHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ pet_id: petId, github_url: githubUrl, outline })
+            body: JSON.stringify({ pet_id: petId, github_url: githubUrl, outline, revision, study_mode: studyMode })
         });
 
         if (!response.ok) {
@@ -489,6 +489,22 @@ const API = {
         }
 
         return await response.json();
+    },
+
+    async openLearningChapter(sessionId, chapterId) {
+        const res = await fetch(`${API_BASE}/learning/sessions/${sessionId}/chapters/${chapterId}/open`, {
+            method: 'POST', headers: buildHeaders()
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || '读取源码失败');
+        return res.json();
+    },
+
+    async saveReadingPosition(sessionId, chapterId, path, line) {
+        const res = await fetch(`${API_BASE}/learning/sessions/${sessionId}/chapters/${chapterId}/position`, {
+            method: 'PUT', headers: buildHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({path, line})
+        });
+        if (!res.ok) throw new Error((await res.json()).detail || '保存位置失败');
     },
 
     async teachLearningChapter(sessionId, chapterId) {
@@ -589,11 +605,11 @@ const API = {
         return await response.json();
     },
 
-    async askLearningQuestion(sessionId, target, question, chapterId = null) {
+    async askLearningQuestion(sessionId, target, question, chapterId = null, action = 'ask', passage = '', requestId = null) {
         const response = await fetch(`${API_BASE}/learning/sessions/${sessionId}/ask`, {
             method: 'POST',
             headers: buildHeaders({ 'Content-Type': 'application/json' }),
-            body: JSON.stringify({ target, question, chapter_id: chapterId })
+            body: JSON.stringify({ target, question, chapter_id: chapterId, action, passage, request_id: requestId })
         });
 
         if (!response.ok) {

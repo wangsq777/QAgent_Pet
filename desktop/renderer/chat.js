@@ -129,6 +129,13 @@ window.desktopAPI.onProactiveEvent(async (event) => {
     });
     actions.appendChild(button);
   });
+  if (event.source_type === 'learning_nudge' && event.message_context?.learning_session_id) {
+    const resume = document.createElement('button');
+    resume.textContent = '继续学习';
+    resume.onclick = () => window.desktopAPI.openLearning(event.message_context)
+      .catch(error => appendMessage('assistant', error.message));
+    actions.prepend(resume);
+  }
   // 天气事件：消息下加「看看怎么穿」，点击就地渲染次日穿衣建议（400 缺城市时展示后端提示）
   if (event.message_context?.kind === 'weather_outfit') {
     const outfitButton = document.createElement('button');

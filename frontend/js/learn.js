@@ -29,7 +29,6 @@
     const PRESET_PET_IDS = new Set(['hot_dog', 'cold_cat', 'mouse']);
     const PRESET_NAMES = { 'hot_dog': 'Hot Dog', 'cold_cat': 'Cold Cat', 'mouse': '鼠鼠' };
 
-    const PET_COMMENT_MAX = 80;
 
     function getPetEmoji(petType) {
         return PET_EMOJIS[petType] || '🐾';
@@ -49,14 +48,14 @@
         let rawPetType = petId;
         let avatarUrl = '';
 
-        if (isCustom) {
+        if (isCustom && localStorage.getItem('qagent_custom_pet_id') === petId) {
             petName = localStorage.getItem('qagent_custom_pet_name') || '我的宠物';
             avatarUrl = localStorage.getItem('qagent_custom_avatar') || '';
             try {
                 const stored = localStorage.getItem('qagent_custom_pet');
                 if (stored) rawPetType = JSON.parse(stored).pet_type || petId;
             } catch (e) { /* ignore */ }
-        } else {
+        } else if (!isCustom) {
             petName = PRESET_NAMES[petId] || '宠物';
             rawPetType = petId;
         }
@@ -71,14 +70,18 @@
     }
 
     function renderCompanion(pet) {
-        const emojiEl = document.getElementById('companion-emoji');
+        const avatar = document.getElementById('companion-avatar');
         const nameEl = document.getElementById('companion-name');
 
         nameEl.textContent = pet.petName;
         if (pet.avatarUrl) {
-            emojiEl.innerHTML = `<img src="${escapeAttr(pet.avatarUrl)}" alt="${escapeAttr(pet.petName)}" style="width:64px;height:64px;object-fit:cover;border-radius:50%;">`;
+            const img = document.createElement('img');
+            img.alt = pet.petName;
+            img.onerror = () => img.replaceWith(pet.emoji);
+            img.src = pet.avatarUrl;
+            avatar.replaceChildren(img);
         } else {
-            emojiEl.textContent = pet.emoji;
+            avatar.textContent = pet.emoji;
         }
         const typeEl = document.getElementById('companion-type');
         if (typeEl) typeEl.textContent = pet.isCustom ? '自定义陪学伙伴' : '预置陪学伙伴';
@@ -132,10 +135,10 @@
             s = escapeHtml(s);
             // 粗体
             s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-            // 链接 [text](url) —— 只允许 http/https/相对路径
+            // 学习引用只链接到本次固定版本中实际读取的行。
             s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, t, u) => {
-                if (/^https?:\/\//i.test(u) || /^\//.test(u)) {
-                    return `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+                if (locateCitation(u)) {
+                    return `<a href="${escapeAttr(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`;
                 }
                 return t;
             });
@@ -209,6 +212,13 @@
     // ============ 页面状态管理 ============
 
     const state = {
+        generation: 0,
+        mode: 'overview',
+        revision: '',
+        files: [],
+        checkpoint: {},
+        partialLesson: '',
+        pendingTurn: null,
         petId: null,
         pet: null,
         sessionId: null,
@@ -355,14 +365,23 @@
         document.getElementById('start-learn-btn').addEventListener('click', onStartLearn);
         document.getElementById('regenerate-btn').addEventListener('click', onAnalyze);
         document.getElementById('next-chapter-btn').addEventListener('click', onNextChapter);
-        document.getElementById('pet-explain-btn').addEventListener('click', onPetExplain);
+        for (const action of ['ask', 'hint', 'detail', 'answer', 'verify']) {
+            document.getElementById(action + '-btn').addEventListener('click', () => onAsk(action));
+        }
+        document.getElementById('retry-lesson').addEventListener('click', teachCurrentChapter);
+        document.getElementById('state-teach').addEventListener('click', event => {
+            const link = event.target.closest('a[href]');
+            const position = link && locateCitation(link.href);
+            if (position) changePosition(position.path, position.line);
+        });
+        const file = document.getElementById('source-file');
+        file.addEventListener('change', () => changePosition(file.value, 1));
+        document.getElementById('source-line').addEventListener('change', e => changePosition(file.value, e.target.value));
         document.getElementById('pause-btn').addEventListener('click', onPause);
         document.getElementById('back-chat-btn').addEventListener('click', goBack);
         document.getElementById('restart-btn').addEventListener('click', onRestart);
-        document.getElementById('ask-teacher-btn').addEventListener('click', () => onAsk('teacher'));
-        document.getElementById('ask-pet-btn').addEventListener('click', () => onAsk('pet'));
         document.getElementById('question-input').addEventListener('keydown', e => {
-            if (e.key === 'Enter') onAsk('teacher');
+            if (e.key === 'Enter' && !e.isComposing) onAsk(state.mode === 'trace' ? 'answer' : 'ask');
         });
     }
 
@@ -388,7 +407,8 @@
         setCompanionStatus('正在分析项目，稍等一下下～');
 
         try {
-            const outline = await window.API.analyzeLearningRepo(state.petId, url);
+            state.mode = document.querySelector('input[name="study-mode"]:checked').value;
+            const outline = await window.API.analyzeLearningRepo(state.petId, url, state.mode);
             applyOutline(outline);
             renderOutline();
             showState('state-outline');
@@ -404,6 +424,7 @@
 
     function applyOutline(outline) {
         state.outline = (outline && outline.chapters) ? outline.chapters : [];
+        state.revision = outline.revision;
         state.totalChapters = state.outline.length;
         state.repoFullName = outline.repo_full_name || outline.repo_name || '';
         const summaryEl = document.getElementById('outline-summary');
@@ -439,7 +460,7 @@
         setBusy(true);
         setCompanionStatus('正在创建学习会话…');
         try {
-            const res = await window.API.createLearningSession(state.petId, state.githubUrl, state.outline);
+            const res = await window.API.createLearningSession(state.petId, state.githubUrl, state.outline, state.revision, state.mode);
             state.sessionId = res.learning_session_id;
             state.currentChapter = res.current_chapter || 1;
             state.rewardedChapters = [];
@@ -462,71 +483,142 @@
 
     // ============ 流程：章节教学 ============
 
-    async function teachCurrentChapter() {
-        const chapterId = state.currentChapter;
-        if (!chapterId || chapterId > state.totalChapters) {
-            showComplete();
-            return;
-        }
+    function sourceUrl(file, line) {
+        // Use the same RFC 3986 path encoding as the backend citation builder.
+        const path = file.path.split('/').map(part => encodeURIComponent(part)
+            .replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())).join('/');
+        return `https://github.com/${state.repoFullName}/blob/${state.revision}/${path}#L${line}`;
+    }
+
+    function locateCitation(url) {
+        const match = /#L(\d+)(?:-L(\d+))?$/.exec(url);
+        if (!match) return null;
+        const start = Number(match[1]), end = Number(match[2] || match[1]);
+        const file = state.files.find(f => sourceUrl(f, start) + (match[2] ? '-L' + end : '') === url);
+        if (!file || start < 1 || end < start || end > sourceLines(file).length) return null;
+        return {path: file.path, line: start};
+    }
+
+    function sourceLines(file) {
+        const lines = file.content.replace(/\r\n?/g, '\n').split('\n');
+        if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+        return lines;
+    }
+
+    function displaySource(path, line) {
+        const file = state.files.find(f => f.path === path);
+        const reader = document.getElementById('source-reader');
+        reader.hidden = !file;
+        if (!file) return;
+        const lines = sourceLines(file);
+        line = Math.min(lines.length, Math.max(1, Number.parseInt(line, 10) || 1));
+        const field = document.getElementById('source-line');
+        field.value = line;
+        field.max = lines.length;
+        document.getElementById('source-file').value = path;
+        document.getElementById('source-link').href = sourceUrl(file, line);
+        document.getElementById('source-code').textContent = lines.slice(line - 1, line + 15)
+            .map((code, index) => `${line + index}  ${code}`).join('\n');
+        return line;
+    }
+
+    async function changePosition(path, line) {
+        if (state.busy) return;
+        const previous = state.checkpoint;
+        const validLine = displaySource(path, line);
+        if (!validLine) return;
         setBusy(true);
-        setPauseBtn(true);
-        setProgressText(chapterId, state.totalChapters);
-        setCompanionStatus(`${state.pet.petName} 正在听老师讲第 ${chapterId} 章…`);
-        showState('state-teach');
-        // 进入章节前先清空旧视图，避免显示上一章内容；标题/目标本地已知，立即展示
-        const chapter = state.outline.find(c => c.chapter_id === chapterId) || {};
-        renderTeacherContent(chapter.title || `第 ${chapterId} 章`, chapter.learning_goal || '', true);
-        renderChapterPetComment('');
-        state.chapterMessages[chapterId] = state.chapterMessages[chapterId] || [];
-        renderQaList(chapterId);
-
-        // 流式渲染：增量阶段实时追加纯文本，teacher_done 时统一渲染 markdown
-        let streamed = '';
-        let gotError = false;
-        const contentEl = document.getElementById('teacher-content');
-        const appendDelta = (text) => {
-            streamed += text;
-            if (contentEl) contentEl.textContent = streamed;
-        };
-
         try {
-            if (typeof window.API.streamTeachLearningChapter !== 'function') {
-                // 降级：后端不支持流式时走旧非流式路径
-                const res = await window.API.teachLearningChapter(state.sessionId, chapterId);
-                renderTeacherContent(chapter.title || `第 ${chapterId} 章`, chapter.learning_goal || '', false, res.teacher_content);
-                renderChapterPetComment(res.pet_comment);
-                setCompanionComment(res.pet_comment);
-            } else {
-                await window.API.streamTeachLearningChapter(state.sessionId, chapterId, {
-                    onTeacherDelta: appendDelta,
-                    onTeacherDone: (content) => {
-                        streamed = content || streamed;
-                        renderTeacherContent(chapter.title || `第 ${chapterId} 章`, chapter.learning_goal || '', false, streamed);
-                    },
-                    onPetComment: (comment) => {
-                        renderChapterPetComment(comment);
-                        setCompanionComment(comment);
-                    },
-                    onError: (message) => {
-                        gotError = true;
-                        toast(message || '生成章节讲解失败');
-                        setCompanionStatus('讲解生成失败，可返回重试');
-                    },
-                });
-                if (gotError) return;
-            }
-            setCompanionStatus(`${state.pet.petName} 听完了第 ${chapterId} 章，可以问问题哦`);
-            // 更新底部提问区可见性
-            setFooter(true);
-            state.activeChapterId = chapterId;
-            // 更新「下一章」按钮文案
-            updateNextBtnLabel();
-        } catch (e) {
-            toast(e.message || '生成章节讲解失败');
-            setCompanionStatus('讲解生成失败，可返回重试');
+            await window.API.saveReadingPosition(state.sessionId, state.activeChapterId, path, validLine);
+            state.checkpoint = {...previous, focus_path: path, focus_line: validLine};
+        } catch (error) {
+            displaySource(previous.focus_path, previous.focus_line);
+            toast(error.message);
         } finally {
             setBusy(false);
         }
+    }
+
+    function renderCheckpoint() {
+        const cp = state.checkpoint;
+        const parts = [];
+        if (cp.last_question) parts.push(`上次的问题：${cp.last_question}`);
+        if (cp.next_step) parts.push(`下一步：${cp.next_step}`);
+        setCompanionComment(parts.join('\n') || '读到哪里，我会替你记住。');
+    }
+
+    async function teachCurrentChapter() {
+        const chapterId = state.currentChapter;
+        const chapter = state.outline.find(c => c.chapter_id === chapterId);
+        if (!chapter) return showComplete();
+        const sessionId = state.sessionId;
+        const generation = ++state.generation;
+        const active = () => state.generation === generation;
+        state.activeChapterId = chapterId;
+        state.files = [];
+        state.checkpoint = {};
+        state.partialLesson = '';
+        document.getElementById('source-reader').hidden = true;
+        document.getElementById('retry-lesson').hidden = true;
+        document.getElementById('answer-btn').hidden = state.mode !== 'trace';
+        setPauseBtn(true);
+        setFooter(true);
+        setProgressText(chapterId, state.totalChapters);
+        showState('state-teach');
+        updateNextBtnLabel();
+        const history = state.chapterMessages[chapterId] || [];
+        const lesson = history.find(m => m.role === 'teacher' && !m.target);
+        const content = document.getElementById('teacher-content');
+        const render = text => renderTeacherContent(chapter.title, chapter.learning_goal, text);
+        render(lesson?.content || '');
+        renderQaList(chapterId);
+        setCompanionStatus('正在打开本章源码…');
+        renderCheckpoint();
+        setBusy(true);
+        try {
+            const opened = await window.API.openLearningChapter(sessionId, chapterId);
+            if (!active()) return;
+            state.revision = opened.revision;
+            state.files = opened.files;
+            state.checkpoint = opened.checkpoint;
+            const select = document.getElementById('source-file');
+            select.replaceChildren(...state.files.map(f => new Option(f.path, f.path)));
+            displaySource(state.checkpoint.focus_path, state.checkpoint.focus_line);
+            renderCheckpoint();
+            renderQaList(chapterId);
+            if (lesson) render(lesson.content);
+            const status = state.files.length ? '可以选中代码追问，也可以直接输入问题。' : '本章没有可引用的源码片段。';
+            setCompanionStatus(lesson && !lesson.metadata?.revision ? '这是以前保存的导读，追问会参考本次取得的源码。' : status);
+        } catch (error) {
+            setCompanionStatus(error.message);
+            document.getElementById('retry-lesson').hidden = false;
+            return;
+        } finally {
+            if (active()) setBusy(false);
+        }
+        if (lesson) return;
+        // The reader is interactive while the opening streams. Ignore responses from a chapter already left.
+        const failed = message => {
+            if (!active()) return;
+            setCompanionStatus(message);
+            document.getElementById('retry-lesson').hidden = false;
+        };
+        let finished = false;
+        window.API.streamTeachLearningChapter(sessionId, chapterId, {
+            onTeacherDelta: text => {
+                if (!active()) return;
+                state.partialLesson += text;
+                content.textContent = state.partialLesson;
+            },
+            onTeacherDone: text => {
+                if (!active()) return;
+                finished = true;
+                state.partialLesson = '';
+                pushQa(chapterId, {role: 'teacher', target: null, content: text, metadata: {revision: state.revision}});
+                render(text);
+            },
+            onError: message => { finished = true; failed(message); },
+        }).then(() => { if (!finished) failed('导读中断，可以重新加载。'); }).catch(e => failed(e.message));
     }
 
     function updateNextBtnLabel() {
@@ -536,57 +628,47 @@
         btn.textContent = isLast ? '完成本章并结束学习' : '完成本章，下一章';
     }
 
-    function renderTeacherContent(title, goal, loading, content) {
+    function renderTeacherContent(title, goal, content) {
         const titleEl = document.getElementById('chapter-title');
         const goalEl = document.getElementById('chapter-goal');
         const contentEl = document.getElementById('teacher-content');
         if (titleEl) titleEl.textContent = title || '';
         if (goalEl) goalEl.textContent = goal ? `🎯 ${goal}` : '';
         if (!contentEl) return;
-        if (loading) {
-            contentEl.innerHTML = `<div class="loading-dots"><span></span><span></span><span></span></div><p class="state-desc">老师正在备课…</p>`;
-            return;
-        }
         contentEl.innerHTML = renderMarkdown(content || '');
     }
 
-    function renderChapterPetComment(comment) {
-        const wrap = document.getElementById('chapter-pet-comment');
-        const text = document.getElementById('chapter-pet-comment-text');
-        if (!wrap || !text) return;
-        const c = (comment || '').slice(0, PET_COMMENT_MAX);
-        text.textContent = c;
-        wrap.style.display = c ? '' : 'none';
-    }
-
-    // ============ 流程：用户提问 ============
-
-    async function onAsk(target) {
+    async function onAsk(action) {
         if (state.busy || !state.activeChapterId) return;
         const input = document.getElementById('question-input');
-        const question = (input.value || '').trim();
-        if (!question) { toast('请输入问题'); return; }
-
-        // 本地先显示用户问题
-        pushQa(state.activeChapterId, { role: 'user', target, content: question });
-        renderQaList(state.activeChapterId);
-        input.value = '';
+        const typed = input.value.trim();
+        const defaults = {hint: '给我一个关于当前任务的提示', detail: '详细解释这里的运行过程', verify: '逐跳核验刚才讲到的调用链'};
+        const question = typed || defaults[action];
+        if (!question) { input.focus(); return; }
+        const selection = window.getSelection();
+        const relevant = selection?.anchorNode && document.querySelector('.teach-content-area').contains(selection.anchorNode);
+        const passage = (relevant && selection.toString() || state.partialLesson.slice(-1500)).slice(0, 1500);
+        const chapterId = state.activeChapterId;
+        const signature = JSON.stringify([state.sessionId, chapterId, state.checkpoint.focus_path,
+            state.checkpoint.focus_line, action, question]);
+        if (state.pendingTurn?.signature !== signature) {
+            state.pendingTurn = {signature, id: crypto.randomUUID(), passage};
+        }
         setBusy(true);
-        setCompanionStatus(target === 'teacher' ? '老师正在回答…' : `${state.pet.petName} 在想怎么回答…`);
-
+        setCompanionStatus(action === 'verify' ? '正在逐跳核对源码…' : `${state.pet.petName} 正在读这段代码…`);
         try {
-            const res = await window.API.askLearningQuestion(state.sessionId, target, question, state.activeChapterId);
-            pushQa(state.activeChapterId, { role: target, target, content: res.answer });
-            renderQaList(state.activeChapterId);
-            if (target === 'pet') {
-                setCompanionComment(res.answer);
-            }
-            setCompanionStatus('回答完毕，继续学习吧～');
-        } catch (e) {
-            toast(e.message || '回答失败');
-            // 失败时移除占位的用户提问，避免误导
-            popLastUserQa(state.activeChapterId);
-            renderQaList(state.activeChapterId);
+            const res = await window.API.askLearningQuestion(state.sessionId, 'pet', question, chapterId, action,
+                state.pendingTurn.passage, state.pendingTurn.id);
+            state.pendingTurn = null;
+            pushQa(chapterId, {role: 'user', target: 'pet', content: question});
+            pushQa(chapterId, {role: 'pet', target: 'pet', content: res.answer, metadata: res.metadata});
+            renderQaList(chapterId);
+            input.value = '';
+            Object.assign(state.checkpoint, {last_question: res.last_question, next_step: res.next_step});
+            renderCheckpoint();
+            setCompanionStatus('可以继续追问或查看下一段源码。');
+        } catch (error) {
+            setCompanionStatus(error.message || '回答失败，请重试');
         } finally {
             setBusy(false);
         }
@@ -597,61 +679,27 @@
         state.chapterMessages[chapterId].push(msg);
     }
 
-    function popLastUserQa(chapterId) {
-        const arr = state.chapterMessages[chapterId];
-        if (arr && arr.length && arr[arr.length - 1].role === 'user') arr.pop();
-    }
-
     function renderQaList(chapterId) {
         const list = document.getElementById('qa-list');
-        if (!list) return;
-        const arr = state.chapterMessages[chapterId] || [];
-        list.innerHTML = '';
-        arr.forEach(m => {
+        list.replaceChildren();
+        for (const m of state.chapterMessages[chapterId] || []) {
+            if (!m.target && m.role !== 'user') continue;
             const item = document.createElement('div');
             item.className = 'qa-item';
-            if (m.role === 'user') {
-                item.innerHTML = `
-                    <div class="qa-question">
-                        <span class="qa-tag">我</span>提问${m.target ? `（给${m.target === 'teacher' ? '老师' : '宠物'}）` : ''}
-                    </div>
-                    <div class="qa-answer">${escapeHtml(m.content)}</div>`;
-            } else if (m.role === 'teacher') {
-                item.innerHTML = `
-                    <div class="qa-question"><span class="qa-tag">👩‍🏫 老师</span>回答</div>
-                    <div class="qa-answer">${renderMarkdown(m.content)}</div>`;
-            } else if (m.role === 'pet') {
-                item.innerHTML = `
-                    <div class="qa-question"><span class="qa-tag pet">${state.pet.emoji} ${escapeHtml(state.pet.petName)}</span>回答</div>
-                    <div class="qa-answer">${escapeHtml(m.content)}</div>`;
-            }
-            list.appendChild(item);
-        });
-        list.scrollTop = list.scrollHeight;
-    }
-
-    // ============ 流程：让宠物解释一下 ============
-
-    async function onPetExplain() {
-        if (state.busy || !state.activeChapterId) return;
-        const question = '帮主人用你自己的话解释一下这一章讲了什么';
-        setBusy(true);
-        setCompanionStatus(`${state.pet.petName} 正在用自己的话解释…`);
-        pushQa(state.activeChapterId, { role: 'user', target: 'pet', content: '请用你的话解释一下这一章' });
-        renderQaList(state.activeChapterId);
-        try {
-            const res = await window.API.askLearningQuestion(state.sessionId, 'pet', question, state.activeChapterId);
-            pushQa(state.activeChapterId, { role: 'pet', target: 'pet', content: res.answer });
-            renderQaList(state.activeChapterId);
-            setCompanionComment(res.answer);
-            setCompanionStatus(`${state.pet.petName} 解释完啦～`);
-        } catch (e) {
-            popLastUserQa(state.activeChapterId);
-            renderQaList(state.activeChapterId);
-            toast(e.message || '宠物暂时没法解释');
-        } finally {
-            setBusy(false);
+            const label = document.createElement('div');
+            label.className = 'qa-tag';
+            const practice = {assisted: '提示后答对', independent: '独立答对', attempted: '已尝试'};
+            const badge = practice[m.metadata?.practice];
+            if (badge && m.metadata.exercise) label.title = m.metadata.exercise;
+            label.textContent = m.role === 'user' ? '我' : [state.pet.petName, badge].filter(Boolean).join(' · ');
+            const body = document.createElement('div');
+            body.className = 'qa-answer';
+            if (m.role === 'user') body.textContent = m.content;
+            else body.innerHTML = renderMarkdown(m.content);
+            item.append(label, body);
+            list.append(item);
         }
+        list.scrollTop = list.scrollHeight;
     }
 
     // ============ 流程：下一章 / 完成 ============
@@ -693,10 +741,9 @@
             }
             setCompanionComment('学完啦！主人好厉害！');
             setCompanionStatus('学习完成 🎉');
-            setFooter(false);
-            setPauseBtn(false);
             setProgressText(state.totalChapters, state.totalChapters);
-            showState('state-complete');
+            state.generation++;
+            showComplete();
         } catch (e) {
             toast(e.message || '结算学习奖励失败');
         } finally {
@@ -705,6 +752,24 @@
     }
 
     function showComplete() {
+        const list = document.getElementById('practice-summary');
+        const progress = new Map();
+        for (const [chapterId, messages] of Object.entries(state.chapterMessages)) {
+            const chapter = state.outline.find(c => c.chapter_id === Number(chapterId));
+            for (const m of messages) {
+                if (!m.metadata?.practice) continue;
+                const goal = m.metadata.exercise || chapter?.learning_goal;
+                progress.set(`第${chapterId}章 · ${goal}`, m.metadata.practice);
+            }
+        }
+        const labels = {assisted: '提示后答对', independent: '独立答对', attempted: '已尝试'};
+        list.replaceChildren();
+        for (const [goal, grade] of progress) {
+            const item = document.createElement('li');
+            item.textContent = `${goal}（${labels[grade]}）`;
+            list.append(item);
+        }
+        list.hidden = !progress.size;
         setFooter(false);
         setPauseBtn(false);
         showState('state-complete');
@@ -720,17 +785,20 @@
         try {
             await window.API.pauseLearningSession(state.sessionId);
             state.status = 'paused';
+            window.location.href = 'chat.html';
         } catch (e) {
-            // 暂停失败仍允许返回，进度已落库
-            console.warn('pause failed', e);
+            toast(e.message || '暂停失败，请重试');
         } finally {
             setBusy(false);
-            window.location.href = 'chat.html';
         }
     }
 
     function onRestart() {
+        state.generation++;
         state.sessionId = null;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('session_id');
+        window.history.replaceState(null, '', url.toString());
         state.outline = [];
         state.currentChapter = 1;
         state.totalChapters = 0;
@@ -761,6 +829,12 @@
             state.totalChapters = state.outline.length;
             state.currentChapter = detail.current_chapter || 1;
             state.rewardedChapters = detail.rewarded_chapters || [];
+            state.mode = detail.study_mode || 'overview';
+            state.revision = detail.revision;
+            state.petId = detail.pet_id;
+            state.pet = resolveCompanionPet(detail.pet_id);
+            state.pet.petName = detail.pet_name || state.pet.petName;
+            renderCompanion(state.pet);
             state.status = detail.status || 'active';
             state.githubUrl = detail.github_url || '';
             setRepoName(detail.repo_full_name || '');
@@ -774,6 +848,7 @@
                 state.chapterMessages[cid].push({
                     role: m.role,
                     target: m.target,
+                    metadata: m.metadata,
                     content: m.content
                 });
             });
@@ -784,29 +859,7 @@
                 setCompanionStatus('学习已完成 🎉');
                 return;
             }
-            if (state.status === 'paused') {
-                setCompanionStatus('这是上次暂停的学习，继续吧～');
-            }
-            // 恢复当前章节：若该章已有讲解消息则直接渲染，否则重新请求 teach
-            const cid = state.currentChapter;
-            const chapMsgs = state.chapterMessages[cid] || [];
-            const teacherMsg = chapMsgs.find(m => m.role === 'teacher');
-            const petMsg = chapMsgs.find(m => m.role === 'pet');
-            if (teacherMsg) {
-                const chapter = state.outline.find(c => c.chapter_id === cid) || {};
-                renderTeacherContent(chapter.title || `第 ${cid} 章`, chapter.learning_goal || '', false, teacherMsg.content);
-                renderChapterPetComment(petMsg ? petMsg.content : '');
-                setCompanionComment(petMsg ? petMsg.content : '');
-                setFooter(true);
-                setPauseBtn(true);
-                state.activeChapterId = cid;
-                renderQaList(cid);
-                updateNextBtnLabel();
-                showState('state-teach');
-                setCompanionStatus(`${state.pet.petName} 接着陪你学第 ${cid} 章～`);
-            } else {
-                await teachCurrentChapter();
-            }
+            await teachCurrentChapter();
         } catch (e) {
             toast(e.message || '恢复学习进度失败');
             showState('state-input');
@@ -816,10 +869,11 @@
 
     function setBusy(on) {
         state.busy = on;
-        setLoading(on);
+        setLoading(on && !state.activeChapterId);
         // 禁用主要操作按钮，防止重复点击
         const ids = ['analyze-btn', 'start-learn-btn', 'regenerate-btn', 'next-chapter-btn',
-                     'pet-explain-btn', 'ask-teacher-btn', 'ask-pet-btn', 'pause-btn'];
+                     'ask-btn', 'answer-btn', 'detail-btn', 'verify-btn', 'hint-btn', 'pause-btn',
+                     'source-file', 'source-line', 'retry-lesson', 'question-input'];
         ids.forEach(id => {
             const el = document.getElementById(id);
             if (el) el.disabled = on;

@@ -155,6 +155,8 @@ body.app-shell-enabled .learn-container {
 .companion-avatar {
     width: 96px;
     height: 96px;
+    flex: none;
+    font-size: 52px;
     border-radius: 50%;
     background: var(--bg-card);
     border: 3px solid var(--pet-accent);
@@ -166,14 +168,10 @@ body.app-shell-enabled .learn-container {
 }
 
 .companion-avatar img {
+    display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    border-radius: 50%;
-}
-
-.companion-emoji {
-    font-size: 52px;
 }
 
 .companion-name {
@@ -649,9 +647,6 @@ body.app-shell-enabled .learn-container {
     .companion-avatar {
         width: 56px;
         height: 56px;
-    }
-
-    .companion-emoji {
         font-size: 32px;
     }
 
@@ -733,3 +728,35 @@ body.app-shell-enabled .learn-container {
     color: var(--pet-accent);
     font-weight: 600;
 }
+
+.study-modes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    margin: 18px 0;
+    padding: 12px 16px;
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+}
+#source-reader {
+    margin: 12px 0 20px;
+    padding: 14px;
+    border-radius: 10px;
+    background: var(--bg-card-alt);
+}
+#source-reader label, #source-link { margin-right: 12px; }
+#source-file { max-width: 100%; }
+#source-line { width: 5em; }
+#source-code {
+    overflow: auto;
+    max-height: 18em;
+    line-height: 1.55;
+    font-size: .88em;
+    tab-size: 4;
+}
+#source-link, .qa-answer a, .teacher-content a { color: var(--pet-accent); }
+.chapter-actions, .footer-actions { flex-wrap: wrap; }
+.learn-container [hidden] { display: none !important; }
+
+#practice-summary { text-align: left; line-height: 1.7; }
+#companion-comment-text { white-space: pre-line; overflow-wrap: anywhere; }

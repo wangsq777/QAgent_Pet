@@ -44,7 +44,7 @@ body {
   height: 100px;
   object-fit: cover;
   border-radius: 50%;
-  padding: 6px;
+  padding: 0;
   background: rgba(255, 255, 255, 0.9);
   border: 2px solid rgba(238, 108, 77, 0.9);
   box-shadow: 0 14px 34px rgba(80, 45, 20, 0.22);

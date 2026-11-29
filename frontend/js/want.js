@@ -12,6 +12,7 @@
         petId: 'hot_dog',
         pet: PETS.hot_dog,
         books: [],
+        libraryStatus: '正在加载…',
         progressByBook: new Map(),
         chapters: [],
         chapterIndex: 0,
@@ -136,8 +137,6 @@
     }
 
     async function loadLibrary() {
-        const status = document.getElementById('leisure-status');
-        const list = document.getElementById('book-list');
         try {
             const [modules, books] = await Promise.all([API.leisureModules(), API.listLeisureNovels()]);
             state.books = books.books || [];
@@ -152,11 +151,12 @@
                     return [book.book_id, null];
                 }
             }));
+            state.libraryStatus = '';
             state.progressByBook = new Map(progressEntries);
             renderLibrary();
         } catch (error) {
-            status.textContent = '加载失败';
-            list.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;
+            state.libraryStatus = error.message || '资料加载失败';
+            renderLibrary();
         }
     }
 
@@ -171,14 +171,38 @@
         return Math.max(0, Math.min(100, Math.round(value * 100)));
     }
 
+    const narrowWorkspace = window.matchMedia('(max-width: 760px)');
+
+    function setSidebar(open) {
+        document.getElementById('workspace-sidebar').hidden = !open;
+        document.getElementById('leisure-panel').classList.toggle('sidebar-closed', !open);
+        document.getElementById('sidebar-toggle').setAttribute('aria-expanded', String(open));
+    }
+
+    function setWorkspaceView(home, title) {
+        document.getElementById('workspace-welcome').hidden = !home;
+        document.getElementById('workspace-shortcuts').hidden = !home;
+        document.getElementById('workspace-messages').hidden = home;
+        document.getElementById('workspace-title').textContent = title;
+        document.getElementById(home ? 'workspace-home' : 'workspace-library').setAttribute('aria-current', 'page');
+        document.getElementById(home ? 'workspace-library' : 'workspace-home').removeAttribute('aria-current');
+        if (narrowWorkspace.matches) setSidebar(false);
+    }
+
     function renderLibrary() {
         const list = document.getElementById('book-list');
         const status = document.getElementById('leisure-status');
         list.innerHTML = '';
         const recent = document.getElementById('recent-book-list');
         recent.replaceChildren();
+        const recentHeading = document.getElementById('recent-heading');
+        recentHeading.hidden = true;
+        if (state.libraryStatus) {
+            status.textContent = state.libraryStatus;
+            return;
+        }
         if (!state.books.length) {
-            list.innerHTML = '<div class="empty-state">暂无资料</div>';
+            list.innerHTML = '<div class="empty-state">用输入框左下角的 ＋ 导入第一份资料</div>';
             status.textContent = '暂无资料';
             return;
         }
@@ -195,6 +219,7 @@
             button.addEventListener('click', () => openBook(book));
             recent.appendChild(button);
         });
+        recentHeading.hidden = !recent.childElementCount;
         const matches = sortedBooks.filter(book => `${book.title} ${book.author || ''} ${book.description || ''}`.toLowerCase().includes(state.query.toLowerCase()));
         matches.forEach(renderBook);
         if (!matches.length) list.innerHTML = '<div class="empty-state">没有找到匹配的资料</div>';
@@ -242,16 +267,8 @@
         const card = document.createElement('article');
         card.className = 'workspace-message workspace-assistant embedded-browser-message';
 
-        const avatar = document.createElement('div');
-        avatar.className = 'workspace-avatar';
-        avatar.setAttribute('aria-hidden', 'true');
-        avatar.textContent = '✳';
-
         const response = document.createElement('div');
         response.className = 'workspace-response';
-        const heading = document.createElement('div');
-        heading.className = 'workspace-message-heading';
-        heading.textContent = 'Codex';
 
         const browser = document.createElement('div');
         browser.className = 'embedded-browser';
@@ -299,7 +316,11 @@
         back.addEventListener('click', () => { if (view.canGoBack()) view.goBack(); });
         forward.addEventListener('click', () => { if (view.canGoForward()) view.goForward(); });
         reload.addEventListener('click', () => view.reload());
-        close.addEventListener('click', closeEmbeddedBrowser);
+        close.addEventListener('click', () => {
+            closeEmbeddedBrowser();
+            document.getElementById('workspace-title').textContent = '项目资料';
+            document.getElementById('feed-channel-select').focus();
+        });
         view.addEventListener('did-start-loading', () => { status.textContent = '正在加载…'; });
         view.addEventListener('dom-ready', () => { status.textContent = '已就绪'; updateNavButtons(); });
         view.addEventListener('did-stop-loading', () => { status.textContent = '已就绪'; updateNavButtons(); });
@@ -315,8 +336,8 @@
         viewWrap.appendChild(view);
 
         browser.append(toolbar, viewWrap);
-        response.append(heading, browser);
-        card.append(avatar, response);
+        response.appendChild(browser);
+        card.appendChild(response);
         document.getElementById('workspace-messages').insertBefore(card, document.getElementById('novel-reader'));
         state.embeddedBrowserCard = card;
         state.embeddedBrowserView = view;
@@ -348,13 +369,16 @@
     function renderBook(book) {
         const progress = state.progressByBook.get(book.book_id);
         const percent = progressPercent(progress);
-        const buttonText = percent >= 100 ? '重新查看' : percent > 0 ? '继续查看' : '打开资料';
         const progressText = percent >= 100 ? '已读完' : percent > 0 ? `已读 ${percent}%` : '还没开始';
         const isImported = book.content_source === 'user';
         const desktopBtn = canDesktopRead() ? '<button type="button" data-desktop>桌面阅读</button>' : '';
         const item = document.createElement('article');
         item.className = 'book-item';
-        item.innerHTML = `<div class="book-cover" aria-hidden="true">▤</div><div class="book-info"><small>${escapeHtml(book.author || '本地资料')}</small><h3>${escapeHtml(book.title)}</h3><p>${escapeHtml(book.description || '')}</p><div class="book-progress"><div><span style="width:${percent}%"></span></div><small>${progressText}</small></div><div class="book-actions"><button type="button" data-read>${buttonText}</button>${desktopBtn}${isImported ? '<button type="button" class="danger-command" data-delete>删除</button>' : ''}</div></div>`;
+        item.innerHTML = `<button class="book-open" type="button" data-read>
+            <svg class="work-icon" aria-hidden="true"><use href="#wi-file"></use></svg>
+            <span><strong>${escapeHtml(book.title)}</strong>${book.description ? `<span class="book-description">${escapeHtml(book.description)}</span>` : ''}<small>${escapeHtml(book.author || '本地资料')} · ${progressText}</small></span>
+        </button><div class="book-actions">${desktopBtn}${isImported ? '<button type="button" class="danger-command" data-delete>删除</button>' : ''}</div>`;
+        item.querySelector('[data-read]').title = book.description || book.title;
         item.querySelector('[data-read]').addEventListener('click', () => openBook(book));
         const desktopReadBtn = item.querySelector('[data-desktop]');
         if (desktopReadBtn) {
@@ -383,6 +407,7 @@
 
     async function openBook(book) {
         const status = document.getElementById('leisure-status');
+        setWorkspaceView(false, '项目资料');
         status.textContent = '正在打开…';
         try {
             closeEmbeddedBrowser();
@@ -400,13 +425,7 @@
             state.chapterIndex = savedIndex >= 0 ? savedIndex : 0;
             populateChapterSelect();
             document.getElementById('workspace-title').textContent = book.title;
-            const turn = document.createElement('article');
-            turn.className = 'workspace-message workspace-user';
-            const bubble = document.createElement('div');
-            bubble.className = 'workspace-bubble';
-            bubble.textContent = `打开《${book.title}》`;
-            turn.appendChild(bubble);
-            document.getElementById('workspace-messages').insertBefore(turn, document.getElementById('novel-reader'));
+            appendUserTurn(`打开《${book.title}》`);
             document.getElementById('novel-reader').hidden = false;
             const desktopBtn = document.getElementById('desktop-read-btn');
             if (desktopBtn) desktopBtn.hidden = !canDesktopRead();
@@ -464,37 +483,67 @@
         state.leisureSession = null;
         closeEmbeddedBrowser();
         document.getElementById('novel-reader').hidden = true;
-        document.getElementById('workspace-title').textContent = '项目资料整理';
+        document.getElementById('workspace-title').textContent = '项目资料';
         renderLibrary();
     }
 
     function bindEvents() {
         document.querySelectorAll('.want-tab').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
-        const showLibrary = async (newTask = false) => {
+        const composer = document.getElementById('workspace-composer');
+        const queryInput = document.getElementById('workspace-query');
+        const send = document.getElementById('workspace-send');
+        const sidebar = document.getElementById('workspace-sidebar');
+        const toggle = document.getElementById('sidebar-toggle');
+        setSidebar(!narrowWorkspace.matches);
+        narrowWorkspace.addEventListener('change', () => setSidebar(!narrowWorkspace.matches));
+        toggle.addEventListener('click', () => setSidebar(sidebar.hidden));
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape' && narrowWorkspace.matches && !sidebar.hidden && document.body.classList.contains('leisure-mode')) {
+                setSidebar(false);
+                toggle.focus();
+            }
+        });
+        const showLibrary = async (home = false) => {
             closeEmbeddedBrowser();
             if (state.leisureSession) await closeReader();
             state.query = '';
-            document.getElementById('workspace-query').value = '';
-            if (newTask) document.querySelectorAll('#workspace-messages .workspace-user:not(:first-child)').forEach(turn => turn.remove());
+            queryInput.value = '';
+            send.disabled = true;
+            const messages = document.getElementById('workspace-messages');
+            messages.querySelectorAll('.workspace-user').forEach(turn => turn.remove());
+            document.getElementById('bili-video-bar').hidden = true;
+            setWorkspaceView(home, home ? '新建会话' : '项目资料');
             renderLibrary();
-            document.getElementById('workspace-messages').insertBefore(document.getElementById('leisure-library'), document.getElementById('novel-reader'));
-            document.getElementById('leisure-library').scrollIntoView({ block: 'start' });
+            messages.scrollTop = 0;
+            if (home) queryInput.focus();
         };
         document.getElementById('workspace-home').addEventListener('click', () => showLibrary(true));
         document.getElementById('workspace-library').addEventListener('click', () => showLibrary());
-        const composer = document.getElementById('workspace-composer');
-        const queryInput = document.getElementById('workspace-query');
+        document.getElementById('browse-library').addEventListener('click', () => showLibrary());
+        document.getElementById('workspace-search').addEventListener('click', () => {
+            if (narrowWorkspace.matches) setSidebar(false);
+            queryInput.focus();
+        });
+        const browseWeb = document.getElementById('browse-web');
+        browseWeb.hidden = !canDesktopFeed();
+        browseWeb.addEventListener('click', async () => {
+            await showLibrary();
+            document.getElementById('feed-channel-select').focus();
+        });
+        queryInput.addEventListener('input', () => { send.disabled = !queryInput.value.trim(); });
         composer.addEventListener('submit', async event => {
             event.preventDefault();
             const query = queryInput.value.trim();
             if (!query) return;
             if (state.leisureSession) await closeReader();
             closeEmbeddedBrowser();
-            appendUserTurn(`查找资料：${query}`);
+            setWorkspaceView(false, query);
+            appendUserTurn(query);
             const messages = document.getElementById('workspace-messages');
             messages.insertBefore(document.getElementById('leisure-library'), document.getElementById('novel-reader'));
             state.query = query;
             queryInput.value = '';
+            send.disabled = true;
             renderLibrary();
             document.getElementById('leisure-library').scrollIntoView({ block: 'start' });
         });
@@ -569,15 +618,16 @@
                 const file = fileInput.files && fileInput.files[0];
                 fileInput.value = '';
                 if (!file) return;
+                await showLibrary();
                 const status = document.getElementById('leisure-status');
                 status.textContent = '正在导入…';
                 try {
                     const result = await API.importNovel(file);
+                    await loadLibrary();
                     status.textContent = `已导入《${result.book.title}》(${result.book.chapter_count} 章)`;
                 } catch (error) {
                     status.textContent = error.message || '导入失败';
                 }
-                await loadLibrary();
             });
         }
         document.getElementById('close-reader').addEventListener('click', closeReader);

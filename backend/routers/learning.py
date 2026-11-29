@@ -15,9 +15,8 @@
 
 import json
 import re
-import uuid
 from typing import Optional, List
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from slowapi import Limiter
@@ -92,6 +91,7 @@ class OutlineChapter(BaseModel):
 
 
 class AnalyzeRequest(BaseModel):
+    study_mode: str = Field("overview", pattern=r"^(overview|trace)$")
     pet_id: str = Field(..., min_length=1, max_length=64)
     github_url: str = Field(..., min_length=1, max_length=500)
 
@@ -99,11 +99,16 @@ class AnalyzeRequest(BaseModel):
 class CreateSessionRequest(BaseModel):
     pet_id: str = Field(..., min_length=1, max_length=64)
     github_url: str = Field(..., min_length=1, max_length=500)
+    revision: Optional[str] = Field(None, pattern=r"^[0-9a-f]{40}$")
+    study_mode: str = Field("overview", pattern=r"^(overview|trace)$")
     outline: List[OutlineChapter] = Field(..., min_length=1, max_length=6)
 
 
 class AskRequest(BaseModel):
-    target: str = Field(..., pattern="^(teacher|pet)$")
+    target: str = Field("pet", pattern="^(teacher|pet)$")
+    action: str = Field("ask", pattern=r"^(ask|hint|detail|answer|verify)$")
+    passage: str = Field("", max_length=1500)
+    request_id: Optional[str] = Field(None, pattern=UUID_PATTERN.pattern)
     question: str = Field(..., min_length=1, max_length=1000)
     chapter_id: Optional[int] = None
 
@@ -118,7 +123,7 @@ async def analyze(body: AnalyzeRequest, request: Request):
     await _verify_pet_access(user_id, body.pet_id)
 
     try:
-        outline = await learning_service.generate_outline(body.github_url)
+        outline = await learning_service.generate_outline(body.github_url, body.study_mode)
     except LearningError as e:
         raise _learning_error_to_http(e)
     except Exception as e:
@@ -145,6 +150,7 @@ async def create_session(body: CreateSessionRequest, request: Request):
             pet_id=body.pet_id,
             pet_source=pet_source,
             github_url=body.github_url,
+            revision=body.revision, study_mode=body.study_mode,
             outline=[c.model_dump() for c in body.outline],
         )
     except LearningError as e:
@@ -181,10 +187,33 @@ async def get_session_detail(session_id: str, request: Request):
     return detail
 
 
+class ReadingPosition(BaseModel):
+    path: str = Field(..., max_length=300)
+    line: int = Field(1, ge=1)
+
+
+@router.post("/sessions/{session_id}/chapters/{chapter_id}/open")
+async def open_chapter(session_id: str, chapter_id: int, request: Request):
+    row = await _get_session_and_check_owner(session_id, request.state.user_id)
+    try:
+        return await learning_service.open_chapter(row, chapter_id)
+    except LearningError as exc:
+        raise _learning_error_to_http(exc)
+
+
+@router.put("/sessions/{session_id}/chapters/{chapter_id}/position")
+async def save_position(session_id: str, chapter_id: int, body: ReadingPosition, request: Request):
+    row = await _get_session_and_check_owner(session_id, request.state.user_id)
+    try:
+        return await learning_service.save_position(row, chapter_id, body.path, body.line)
+    except LearningError as exc:
+        raise _learning_error_to_http(exc)
+
+
 @router.post("/sessions/{session_id}/chapters/{chapter_id}/teach")
 @limiter.limit("10/minute")
 async def teach_chapter(session_id: str, chapter_id: int, request: Request):
-    """生成或读取章节讲解 + 宠物章末旁白。"""
+    """生成或回放章节导读，兼容历史旁白。"""
     user_id = request.state.user_id
     _validate_uuid(session_id, "session_id")
     if chapter_id < 1 or chapter_id > 99:
@@ -229,7 +258,7 @@ async def teach_chapter_stream(session_id: str, chapter_id: int, request: Reques
 @router.post("/sessions/{session_id}/ask")
 @limiter.limit("20/minute")
 async def ask(session_id: str, body: AskRequest, request: Request):
-    """用户提问（路由到 teacher / pet）。"""
+    """基于源码、章节导读和近期对话回答或反馈。"""
     user_id = request.state.user_id
     _validate_uuid(session_id, "session_id")
     await _get_session_and_check_owner(session_id, user_id)
@@ -239,7 +268,7 @@ async def ask(session_id: str, body: AskRequest, request: Request):
             session_id=session_id,
             target=body.target,
             question=body.question,
-            chapter_id=body.chapter_id,
+            chapter_id=body.chapter_id, action=body.action, passage=body.passage, request_id=body.request_id,
         )
     except LearningError as e:
         raise _learning_error_to_http(e)
@@ -249,9 +278,22 @@ async def ask(session_id: str, body: AskRequest, request: Request):
     return result
 
 
+async def _celebrate_chapter(row, chapter_id):
+    try:
+        chapter = next(c for c in json.loads(row["outline_json"]) if c["chapter_id"] == chapter_id)
+        async with get_db() as db:
+            await create_learning_celebrate_event(
+                db, user_id=row["user_id"], learning_session_id=row["id"],
+                pet_id=row["pet_id"], pet_source=row["pet_source"],
+                chapter_id=chapter_id, chapter_title=chapter["title"],
+            )
+    except Exception as exc:
+        logger.warning("创建学习庆祝事件失败: %s", type(exc).__name__)
+
+
 @router.post("/sessions/{session_id}/chapters/{chapter_id}/complete")
 @limiter.limit("10/minute")
-async def complete_chapter(session_id: str, chapter_id: int, request: Request):
+async def complete_chapter(session_id: str, chapter_id: int, request: Request, background_tasks: BackgroundTasks):
     """完成本章，推进进度并发亲密度奖励（防重复）。"""
     user_id = request.state.user_id
     _validate_uuid(session_id, "session_id")
@@ -267,23 +309,8 @@ async def complete_chapter(session_id: str, chapter_id: int, request: Request):
         logger.exception("complete_chapter failed: %s", e)
         raise HTTPException(status_code=500, detail="完成章节失败，请稍后重试")
 
-    # 首次完成本章时创建宠物庆祝事件（LLM 文案 + 模板兜底）；
-    # 任何异常只记日志，绝不影响 complete_chapter 主流程的结果。
-    if result.get("intimacy_change", 0) > 0:
-        try:
-            chapter_title = ""
-            for chapter in json.loads(row.get("outline_json") or "[]"):
-                if chapter.get("chapter_id") == chapter_id:
-                    chapter_title = str(chapter.get("title") or "")[:100]
-                    break
-            async with get_db() as db:
-                await create_learning_celebrate_event(
-                    db, user_id=user_id, learning_session_id=session_id,
-                    pet_id=row["pet_id"], pet_source=row["pet_source"],
-                    chapter_id=chapter_id, chapter_title=chapter_title,
-                )
-        except Exception as e:
-            logger.warning("create learning_celebrate event failed (ignored): %s", e)
+    if result["first_completion"]:
+        background_tasks.add_task(_celebrate_chapter, row, chapter_id)
 
     return result
 

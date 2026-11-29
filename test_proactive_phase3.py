@@ -109,6 +109,8 @@ CREATE TABLE learning_sessions (
     user_id TEXT NOT NULL,
     pet_id TEXT NOT NULL,
     pet_source TEXT NOT NULL DEFAULT 'preset',
+    repo_full_name TEXT DEFAULT 'demo/app',
+    current_chapter INTEGER DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'active',
     updated_at DATETIME
 )
@@ -130,6 +132,7 @@ async def _make_db():
                 CREATE_LEARNING_SESSIONS, CREATE_USER_PROFILES,
                 CREATE_CONCERN_ITEMS, CREATE_SCHEDULE_CANDIDATES):
         await db.execute(ddl)
+    await db.execute("CREATE TABLE learning_chapter_state(session_id TEXT,chapter_id INTEGER,last_question TEXT,next_step TEXT)")
     _OPEN_DBS.append(db)
     return db
 
@@ -426,6 +429,23 @@ class TestLearningNudge(unittest.TestCase):
             await ps.materialize_due_sources(db2, user_id="u1", session_id="s1",
                                              now=datetime(2026, 10, 3, 10, 0, tzinfo=UTC))
             self.assertEqual(await _events_by_source(db2, "learning_nudge"), [])
+        _run(go())
+
+    def test_nudge_resumes_matching_pet_at_saved_question(self):
+        async def go():
+            db = await self._seeded("2026-09-29T00:00:00+00:00")
+            await db.execute("INSERT INTO learning_chapter_state VALUES('ls1',1,'入口在哪？','跟到 route')")
+            await db.execute("INSERT INTO learning_sessions(id,user_id,pet_id,updated_at) "
+                             "VALUES('other','u1','mouse','2026-10-03T07:00:00+00:00')")
+            await db.commit()
+            await ps.materialize_due_sources(db, user_id="u1", session_id="s1",
+                                             now=datetime(2026, 10, 3, 10, 0, tzinfo=UTC))
+            event, = await _events_by_source(db, "learning_nudge")
+            import json
+            context = json.loads(event["message_context_json"])
+            self.assertEqual((context["learning_session_id"], context["pet_id"]), ("ls1", "hot_dog"))
+            self.assertIn("入口在哪", event["rendered_message"])
+            self.assertIn("跟到 route", event["rendered_message"])
         _run(go())
 
     def test_learning_switch_off(self):

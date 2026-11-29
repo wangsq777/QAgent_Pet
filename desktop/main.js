@@ -1741,7 +1741,7 @@ function navigateFeed(rawUrl) {
   return true;
 }
 
-async function openWebPanel() {
+async function openWebPanel(learning = null) {
   const backend = await ensureBackendReady();
   if (!backend.ok) {
     dialog.showErrorBox(APP_NAME, backend.error || '后端启动失败');
@@ -1781,6 +1781,15 @@ async function openWebPanel() {
     // feed_preload.js 做布局适配(抖音窄窗单列、隐藏下载App横幅与登录弹层);
     // feed:* IPC 全部有来源白名单,guest frame 只能调用 feed:get-context,
     // nodeIntegration 保持关闭,不暴露本地 preload 参数给远程页。
+    webWindow.webContents.setWindowOpenHandler(({ url }) => {
+      if (webWindow?.webContents.getURL().split('?')[0].endsWith('/learn.html')) {
+        if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/blob\/[a-f0-9]{40}\//.test(url)) {
+          shell.openExternal(url).catch(() => {});
+        }
+        return { action: 'deny' };
+      }
+      return { action: 'allow' };
+    });
     webWindow.webContents.on('will-attach-webview', (event, webPreferences, params) => {
       if (!isTrustedEmbeddedFeedUrl(params?.src)) {
         event.preventDefault();
@@ -1812,7 +1821,13 @@ async function openWebPanel() {
     });
   }
 
-  webWindow.loadFile(path.join(projectRoot, 'frontend', 'chat.html'));
+  if (learning) {
+    await webWindow.loadFile(path.join(projectRoot, 'frontend', 'learn.html'), {
+      query: { pet_id: learning.pet_id, session_id: learning.learning_session_id }
+    });
+  } else {
+    await webWindow.loadFile(path.join(projectRoot, 'frontend', 'chat.html'));
+  }
   webWindow.show();
   webWindow.focus();
 }
@@ -1963,6 +1978,13 @@ function registerIpc() {
     if (!petWindow || petWindow.isDestroyed()) return;
     const bounds = petWindow.getBounds();
     petWindow.setPosition(bounds.x + Math.round(dx || 0), bounds.y + Math.round(dy || 0));
+  });
+  guardedHandle('app:open-learning', async (_event, context) => {
+    if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(context?.learning_session_id) ||
+        !(PRESET_PETS.includes(context?.pet_id) || /^custom_[a-f0-9]{8}$/.test(context?.pet_id))) {
+      throw new Error('学习会话无效');
+    }
+    return openWebPanel(context);
   });
   guardedHandle('app:open-web', async () => openWebPanel());
   guardedHandle('app:quit', async () => {

@@ -6,9 +6,8 @@ GitHub 公开仓库读取服务
 从源头规避 SSRF 风险。文件内容、目录树、README 均做字符数上限，控制 token 消耗。
 """
 
-import base64
 import re
-from urllib.parse import unquote
+from urllib.parse import quote, unquote
 from typing import Optional, Dict, List, Any
 import httpx
 from backend.logging_config import get_logger
@@ -154,6 +153,16 @@ class GithubService:
             "topics": data.get("topics") or [],
         }
 
+    async def resolve_revision(self, owner: str, repo: str, branch: str) -> str:
+        data = await self._get(
+            f"https://api.github.com/repos/{owner}/{repo}/commits/{quote(branch, safe='')}",
+            caller="resolve_revision",
+        )
+        sha = data.get("sha", "")
+        if not re.fullmatch(r"[0-9a-f]{40}", sha):
+            raise GithubError("无法确定源码版本，请重试", status=502)
+        return sha
+
     async def get_readme(self, owner: str, repo: str, default_branch: str) -> str:
         """获取 README 内容，限制最大字符数。缺失返回空串。"""
         # 优先用 raw.githubusercontent.com 拉取常见 README 文件名，避免 API 编码处理
@@ -222,13 +231,13 @@ class GithubService:
         if not path or len(path) > 300:
             return None
         # 拒绝绝对路径或路径穿越
-        if path.startswith("/") or ".." in path.split("/"):
+        if any(part in ("", ".", "..") for part in path.split("/")):
             return None
-        url = f"https://raw.githubusercontent.com/{owner}/{repo}/{default_branch}/{path}"
+        url = f"https://raw.githubusercontent.com/{owner}/{repo}/{default_branch}/{quote(path)}"
         try:
             text = await self._get(url, caller="file", accept_json=False)
         except GithubError as e:
-            if e.status in (404, 429):
+            if e.status == 404:
                 return None
             raise
         if not text:
@@ -256,7 +265,7 @@ class GithubService:
             if total_chars + len(content) > MAX_CHAPTER_TOTAL_CHARS:
                 remaining = MAX_CHAPTER_TOTAL_CHARS - total_chars
                 if remaining > 200:
-                    content = content[:remaining] + "\n...(文件已截断)"
+                    content = content[:remaining]
                     files.append({"path": path, "content": content})
                     total_chars += len(content)
                 break
@@ -274,17 +283,17 @@ class GithubService:
         repo = parsed["repo"]
 
         info = await self.get_repo_info(owner, repo)
-        default_branch = info["default_branch"]
+        revision = await self.resolve_revision(owner, repo, info["default_branch"])
 
         readme = ""
         try:
-            readme = await self.get_readme(owner, repo, default_branch)
+            readme = await self.get_readme(owner, repo, revision)
         except GithubError as e:
             logger.warning("获取 README 失败: %s", e.message)
 
         tree_paths: List[str] = []
         try:
-            tree_paths = await self.get_tree(owner, repo, default_branch)
+            tree_paths = await self.get_tree(owner, repo, revision)
         except GithubError as e:
             logger.warning("获取目录树失败: %s", e.message)
 
@@ -292,6 +301,7 @@ class GithubService:
 
         return {
             **info,
+            "revision": revision,
             "readme": readme,
             "tree_paths": tree_paths,
             "key_files": key_files,

@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   toggleChat: () => ipcRenderer.invoke('app:toggle-chat'),
   showPet: () => ipcRenderer.invoke('app:show-pet'),
   movePet: (dx, dy) => ipcRenderer.invoke('app:move-pet', dx, dy),
+  openLearning: (context) => ipcRenderer.invoke('app:open-learning', context),
   openWebPanel: () => ipcRenderer.invoke('app:open-web'),
   openSetup: () => ipcRenderer.invoke('app:open-setup'),
   openDataDir: () => ipcRenderer.invoke('app:open-data-dir'),

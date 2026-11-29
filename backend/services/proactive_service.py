@@ -260,15 +260,19 @@ async def _materialize_learning_nudge(db, *, user_id: str, session_id: str, sett
     if not bool(settings.get("learning_enabled", 1)):
         return 0
     cursor = await db.execute(
-        "SELECT updated_at FROM learning_sessions WHERE user_id=? AND status='active' ORDER BY updated_at DESC LIMIT 1",
-        (user_id,))
+        """SELECT l.id,l.updated_at,l.pet_id,l.repo_full_name,l.current_chapter,c.last_question,c.next_step
+           FROM learning_sessions l
+           JOIN pet_sessions p ON p.user_id=l.user_id AND p.session_id=?
+               AND l.pet_id=COALESCE(NULLIF(p.custom_pet_id,''),p.pet_type)
+           LEFT JOIN learning_chapter_state c ON c.session_id=l.id AND c.chapter_id=l.current_chapter
+           WHERE l.user_id=? AND l.status='active' ORDER BY l.updated_at DESC LIMIT 1""",
+        (session_id, user_id))
     row = await cursor.fetchone()
-    if not row or not row[0]:
+    if not row or not row["updated_at"]:
         return 0
     try:
-        updated = datetime.fromisoformat(str(row[0]).replace("Z", "+00:00"))
+        updated = datetime.fromisoformat(str(row["updated_at"]).replace("Z", "+00:00"))
         if updated.tzinfo is None:
-            # learning_sessions.updated_at 是服务器本地时间，按本地解释再转 UTC
             updated = updated.astimezone()
     except ValueError:
         return 0
@@ -276,11 +280,19 @@ async def _materialize_learning_nudge(db, *, user_id: str, session_id: str, sett
         return 0
     tz = settings.get("timezone") or "Asia/Shanghai"
     week_key = iso_week_key(localize(now, tz))
+    resume = f"上次读到 {row['repo_full_name']} 第 {row['current_chapter']} 章。"
+    if row["last_question"]:
+        resume += f"当时你问了「{row['last_question'][:100]}」。"
+    if row["next_step"]:
+        resume += f"接下来可以{row['next_step'][:120]}。"
+    resume += "一起接着读吗？"
     if await _insert_materialized_event(
             db, user_id=user_id, session_id=session_id, source_type="learning_nudge",
             dedupe_key=f"learning_nudge:{user_id}:{week_key}", scheduled_at_utc=now,
             expires_at_utc=ensure_utc(now) + timedelta(hours=2), bubble_text="学习",
-            message_context={"kind": "learning_nudge"}, now_text=utc_iso(now)):
+            source_ref_id=row["id"], rendered_message=resume,
+            message_context={"kind": "learning_nudge", "learning_session_id": row["id"], "pet_id": row["pet_id"]},
+            now_text=utc_iso(now)):
         return 1
     return 0
 

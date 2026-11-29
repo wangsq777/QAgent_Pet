@@ -75,7 +75,8 @@ function twoCharTopic(status) {
   return '无聊';
 }
 
-function showBubble(text) {
+function showBubble(text, event = null) {
+  currentProactive = event;
   if (!text || currentConfig?.dnd) return;
   petBubble.textContent = text.slice(0, 2);
   petBubble.hidden = false;
@@ -163,11 +164,20 @@ async function init() {
   // 右键菜单弹出或窗口失焦时,强制结束拖拽状态(兜底,防 pointerup 丢失)
   petButton.addEventListener('contextmenu', () => { dragState = null; });
   window.addEventListener('blur', () => { dragState = null; });
-  petBubble.addEventListener('click', () => window.desktopAPI.toggleChat());
+  petBubble.addEventListener('click', async () => {
+    const event = currentProactive;
+    if (event?.source_type === 'learning_nudge' && event.message_context?.learning_session_id) {
+      try {
+        await window.desktopAPI.openLearning(event.message_context);
+        try { await window.desktopAPI.proactiveOpened(event.event_id, event.claim_token); } catch (_) {}
+      } catch (error) { setHint(error.message); }
+    } else {
+      window.desktopAPI.toggleChat();
+    }
+  });
 
   window.desktopAPI.onProactiveEvent(async (event) => {
-    currentProactive = event;
-    showBubble(event.bubble_text || '提醒');
+    showBubble(event.bubble_text || '提醒', event);
     try { await window.desktopAPI.proactiveDelivered(event.event_id, event.claim_token); } catch (error) {}
   });
 

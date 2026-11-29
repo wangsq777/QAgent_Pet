@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>你想要的 - QAgent Pet</title>
     <link rel="stylesheet" href="css/shell.css?v=3">
-    <link rel="stylesheet" href="css/want.css?v=11">
+    <link rel="stylesheet" href="css/want.css?v=12">
 </head>
 <body>
     <main class="want-page">
@@ -40,7 +40,7 @@
                 <div class="learn-copy">
                     <span class="section-label">源码导读</span>
                     <h2>挑一个公开项目，一起把它读懂</h2>
-                    <p>宠物陪在旁边，导读老师负责拆解目录、关键文件和学习顺序。</p>
+                    <p>和桌宠一起读关键源码、追踪调用，随时从上次的问题继续。</p>
                     <div id="pet-options" class="pet-options" aria-label="选择陪学宠物"></div>
                     <div class="primary-actions">
                         <button id="start-learning" class="primary-command" type="button">开始陪学</button>
@@ -57,28 +57,39 @@
         </section>
 
         <section id="leisure-panel" class="want-panel fake-workspace" role="tabpanel" aria-labelledby="leisure-tab" hidden>
-            <aside class="workspace-sidebar" aria-label="工作区导航">
-                <div class="workspace-brand"><span class="workspace-mark" aria-hidden="true">✳</span><strong>Codex</strong></div>
-                <button id="workspace-home" class="workspace-new" type="button" title="回到会话" aria-label="回到会话">＋ <span>新建任务</span></button>
-                <div class="workspace-group-label">工作区</div>
-                <button id="workspace-library" class="workspace-nav-item active" type="button">▤ <span>项目资料</span></button>
-                <div class="workspace-group-label">最近打开</div>
+            <svg class="work-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+                <symbol id="wi-panel" viewBox="0 0 24 24"><path d="M3 4h18v16H3z M9 4v16"/></symbol>
+                <symbol id="wi-new" viewBox="0 0 24 24"><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-7 M10 14l1-4 8-8 3 3-8 8z"/></symbol>
+                <symbol id="wi-folder" viewBox="0 0 24 24"><path d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/></symbol>
+                <symbol id="wi-search" viewBox="0 0 24 24"><path d="M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0z M15 15l6 6"/></symbol>
+                <symbol id="wi-terminal" viewBox="0 0 24 24"><path d="M5 7l5 5-5 5 M12 17h7"/></symbol>
+                <symbol id="wi-exit" viewBox="0 0 24 24"><path d="M10 5H4v14h6 M8 12h13 M16 7l5 5-5 5"/></symbol>
+                <symbol id="wi-plus" viewBox="0 0 24 24"><path d="M12 4v16 M4 12h16"/></symbol>
+                <symbol id="wi-up" viewBox="0 0 24 24"><path d="M12 19V5 M5 12l7-7 7 7"/></symbol>
+                <symbol id="wi-link" viewBox="0 0 24 24"><path d="M10 14l4-4 M8 16l-1 1a3.5 3.5 0 0 1-5-5l4-4a3.5 3.5 0 0 1 5 0 M16 8l1-1a3.5 3.5 0 1 1 5 5l-4 4a3.5 3.5 0 0 1-5 0"/></symbol>
+                <symbol id="wi-chat" viewBox="0 0 24 24"><path d="M3 4h18v13H9l-5 4v-4H3z"/></symbol>
+                <symbol id="wi-file" viewBox="0 0 24 24"><path d="M5 2h9l5 5v15H5z M14 2v6h5 M8 13h8 M8 17h6"/></symbol>
+            </svg>
+            <aside id="workspace-sidebar" class="workspace-sidebar" aria-label="工作区导航">
+                <div class="workspace-brand"><span class="workspace-mark"><svg class="work-icon" aria-hidden="true"><use href="#wi-terminal"></use></svg></span>Codex</div>
+                <button id="workspace-home" class="workspace-nav-item" type="button" aria-current="page"><svg class="work-icon" aria-hidden="true"><use href="#wi-new"></use></svg>新建会话</button>
+                <button id="workspace-search" class="workspace-nav-item" type="button"><svg class="work-icon" aria-hidden="true"><use href="#wi-search"></use></svg>搜索资料</button>
+                <div class="workspace-group-label">项目</div>
+                <button id="workspace-library" class="workspace-nav-item" type="button"><svg class="work-icon" aria-hidden="true"><use href="#wi-folder"></use></svg>QAgent</button>
+                <div class="workspace-group-label" id="recent-heading" hidden>最近打开</div>
                 <div id="recent-book-list" class="workspace-recent"></div>
-                <a class="workspace-back" href="want.html?ui=4&tab=learn" title="返回陪学">← <span>返回陪学</span></a>
+                <a class="workspace-back workspace-nav-item" href="want.html?ui=4&amp;tab=learn"><svg class="work-icon" aria-hidden="true"><use href="#wi-exit"></use></svg>返回陪学</a>
             </aside>
             <div class="workspace-main">
                 <header class="workspace-header">
-                    <div><span class="workspace-header-label">本地工作区</span><strong id="workspace-title">项目资料整理</strong></div>
-                    <span class="workspace-header-status"><span aria-hidden="true"></span> 已就绪</span>
+                    <button id="sidebar-toggle" class="work-tool" type="button" aria-controls="workspace-sidebar" aria-expanded="true" aria-label="切换侧栏" title="切换侧栏"><svg class="work-icon" aria-hidden="true"><use href="#wi-panel"></use></svg></button>
+                    <span class="workspace-header-label">QAgent</span><span class="workspace-divider" aria-hidden="true">/</span><strong id="workspace-title">新建会话</strong>
                 </header>
-                <div class="workspace-messages" id="workspace-messages" aria-live="polite">
-                    <article class="workspace-message workspace-user"><div class="workspace-bubble">帮我整理一下当前项目资料</div></article>
+                <div class="workspace-messages" id="workspace-messages" aria-live="polite" hidden>
                     <article id="leisure-library" class="workspace-message workspace-assistant">
-                        <div class="workspace-avatar" aria-hidden="true">✳</div>
                         <div class="workspace-response">
-                            <div class="workspace-message-heading">Codex</div>
                             <div class="panel-heading">
-                                <div><h2>可查看的资料</h2><span id="leisure-status" class="panel-status">正在加载…</span></div>
+                                <div><h2>项目资料</h2><span id="leisure-status" class="panel-status">正在加载…</span></div>
                                 <div class="panel-heading-actions">
                                     <select id="feed-channel-select" class="ghost-command" title="在当前 Codex 回复中打开网页" aria-label="选择摸鱼网页" hidden>
                                         <option value="" selected disabled>打开网页…</option>
@@ -89,7 +100,6 @@
                                         <option value="taobao">淘宝</option>
                                     </select>
                                     <button id="play-bili-video-btn" class="ghost-command" type="button" title="在当前 Codex 回复中嵌入 B 站视频" hidden>打开链接</button>
-                                    <button id="import-novel-btn" class="ghost-command" type="button" title="导入 TXT / EPUB / DOCX 文件">导入资料</button>
                                 </div>
                             </div>
                             <div id="bili-video-bar" class="bili-video-bar" hidden>
@@ -97,22 +107,12 @@
                                 <button id="bili-video-go" class="primary-command" type="button">播放</button>
                             </div>
                             <input type="file" id="novel-file-input" accept=".txt,.epub,.docx" hidden>
-                            <button id="visit-entry-card" class="visit-entry-card" type="button">
-                                <span class="visit-entry-icon" aria-hidden="true">🐾</span>
-                                <span class="visit-entry-text">
-                                    <strong>宠物串门</strong>
-                                    <small id="visit-entry-desc">邀请另一只宠物来家里做客，看它们能聊出什么火花</small>
-                                </span>
-                                <span class="visit-entry-arrow" aria-hidden="true">›</span>
-                            </button>
                             <div id="book-list" class="book-list" aria-live="polite"></div>
                         </div>
                     </article>
 
                     <article id="novel-reader" class="workspace-message workspace-assistant novel-reader" hidden>
-                        <div class="workspace-avatar" aria-hidden="true">✳</div>
                         <div class="workspace-response">
-                            <div class="workspace-message-heading">Codex</div>
                             <header class="reader-toolbar">
                                 <button id="close-reader" class="icon-command" type="button" title="返回资料列表" aria-label="返回资料列表">←</button>
                                 <div><small id="reader-book-title">小说</small><strong id="reader-chapter-title">章节</strong></div>
@@ -155,17 +155,30 @@
                         </div>
                     </article>
                 </div>
-                <form id="workspace-composer" class="workspace-composer">
-                    <label for="workspace-query" class="visually-hidden">检索资料</label>
-                    <textarea id="workspace-query" rows="2" placeholder="检索资料..." aria-label="检索资料"></textarea>
-                    <div class="workspace-composer-footer"><span>本地工作区</span><button type="submit" title="发送检索" aria-label="发送检索">↑</button></div>
-                </form>
+                <div class="workspace-dock">
+                    <h1 id="workspace-welcome">今天想做点什么？</h1>
+                    <form id="workspace-composer" class="workspace-composer">
+                        <label for="workspace-query" class="visually-hidden">检索项目资料</label>
+                        <textarea id="workspace-query" rows="2" placeholder="按标题、作者或关键词查找资料…"></textarea>
+                        <div class="workspace-composer-footer">
+                            <button id="import-novel-btn" class="work-tool" type="button" title="导入 TXT / EPUB / DOCX 文件" aria-label="导入资料"><svg class="work-icon" aria-hidden="true"><use href="#wi-plus"></use></svg></button>
+                            <span class="workspace-context"><svg class="work-icon" aria-hidden="true"><use href="#wi-folder"></use></svg>QAgent</span>
+                            <button id="workspace-send" class="work-tool" type="submit" title="发送检索" aria-label="发送检索" disabled><svg class="work-icon" aria-hidden="true"><use href="#wi-up"></use></svg></button>
+                        </div>
+                    </form>
+                    <div id="workspace-shortcuts" class="workspace-shortcuts">
+                        <button id="browse-library" type="button"><svg class="work-icon" aria-hidden="true"><use href="#wi-folder"></use></svg>浏览资料</button>
+                        <button id="browse-web" type="button" hidden><svg class="work-icon" aria-hidden="true"><use href="#wi-link"></use></svg>打开网页</button>
+                        <button id="visit-entry-card" type="button" aria-describedby="visit-entry-desc"><svg class="work-icon" aria-hidden="true"><use href="#wi-chat"></use></svg>宠物串门</button>
+                        <span id="visit-entry-desc" class="visually-hidden">邀请另一只宠物来做客</span>
+                    </div>
+                </div>
             </div>
         </section>
     </main>
 
     <script src="js/api.js?v=4"></script>
     <script src="js/shell.js?v=4"></script>
-    <script src="js/want.js?v=12"></script>
+    <script src="js/want.js?v=13"></script>
 </body>
 </html>

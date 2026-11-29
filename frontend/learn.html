@@ -22,15 +22,13 @@
         <div class="learn-body">
             <!-- 左侧宠物陪学区 -->
             <aside class="pet-companion">
-                <div class="companion-avatar" id="companion-avatar">
-                    <span class="companion-emoji" id="companion-emoji">🐾</span>
-                </div>
+                <div class="companion-avatar" id="companion-avatar">🐾</div>
                 <h3 id="companion-name" class="companion-name">我的宠物</h3>
                 <span id="companion-type" class="companion-type">陪学伙伴</span>
                 <div class="companion-status" id="companion-status">准备陪你一起学习～</div>
                 <div class="companion-comment" id="companion-comment">
-                    <div class="comment-label">最近旁白</div>
-                    <div class="comment-text" id="companion-comment-text">还没开始学习哦</div>
+                    <div class="comment-label">学习断点</div>
+                    <div class="comment-text" id="companion-comment-text">选择一个项目开始学习</div>
                 </div>
             </aside>
 
@@ -40,7 +38,12 @@
                 <section id="state-input" class="teach-card state-card">
                     <div class="state-icon">📚</div>
                     <h2>输入一个公开的 GitHub 项目</h2>
-                    <p class="state-desc">你的宠物会作为陪学伙伴，源码导读老师会带你分章节读懂这个项目。</p>
+                    <p class="state-desc">和桌宠一起定位源码、追踪调用，或快速读一遍项目。</p>
+                    <fieldset class="study-modes">
+                        <legend>这次想怎么学？</legend>
+                        <label><input type="radio" name="study-mode" value="overview" checked> 快速了解项目</label>
+                        <label><input type="radio" name="study-mode" value="trace"> 跟懂一条调用链</label>
+                    </fieldset>
                     <div class="input-row">
                         <input id="github-url-input" type="url" class="text-input"
                                placeholder="https://github.com/owner/repo" maxlength="500">
@@ -78,20 +81,24 @@
                         <h2 id="chapter-title">章节标题</h2>
                         <span id="chapter-goal" class="chapter-goal"></span>
                     </div>
+                    <section id="source-reader" hidden>
+                        <label>本章源码 <select id="source-file"></select></label>
+                        <label>起始行 <input id="source-line" type="number" min="1" value="1"></label>
+                        <a id="source-link" target="_blank" rel="noopener noreferrer">在 GitHub 查看</a>
+                        <pre id="source-code" tabindex="0"></pre>
+                    </section>
                     <div id="teacher-content" class="teacher-content"></div>
 
-                    <div id="chapter-pet-comment" class="chapter-pet-comment" style="display:none;">
-                        <span class="comment-label">🐾 陪你学的宠物说：</span>
-                        <div id="chapter-pet-comment-text" class="comment-text"></div>
-                    </div>
-
+                    <button id="retry-lesson" class="ghost-btn" hidden>重新加载本章</button>
                     <div id="qa-area" class="qa-area">
                         <h4>本章问答</h4>
                         <div id="qa-list" class="qa-list"></div>
                     </div>
 
                     <div class="chapter-actions">
-                        <button id="pet-explain-btn" class="ghost-btn">让宠物解释一下</button>
+                        <button id="hint-btn" class="ghost-btn">给我提示</button>
+                        <button id="detail-btn" class="ghost-btn">展开详解</button>
+                        <button id="verify-btn" class="ghost-btn">核验调用链</button>
                         <button id="next-chapter-btn" class="primary-btn">完成本章，下一章</button>
                     </div>
                 </section>
@@ -101,6 +108,7 @@
                     <div class="state-icon">🎉</div>
                     <h2>学习完成！</h2>
                     <p class="state-desc" id="complete-desc">恭喜你读完了整个项目。</p>
+                    <ul id="practice-summary" hidden></ul>
                     <div class="complete-actions">
                         <button id="back-chat-btn" class="primary-btn">返回聊天</button>
                         <button id="restart-btn" class="ghost-btn">再学一个项目</button>
@@ -112,10 +120,10 @@
         <!-- 底部操作区 -->
         <footer class="learn-footer" id="learn-footer" style="display:none;">
             <input id="question-input" type="text" class="footer-input"
-                   placeholder="向老师提问当前章节的问题..." maxlength="1000">
+                   aria-label="学习问题或作答" placeholder="问问刚才的代码，或写下你的理解…" maxlength="1000">
             <div class="footer-actions">
-                <button id="ask-teacher-btn" class="primary-btn small">问老师</button>
-                <button id="ask-pet-btn" class="ghost-btn small">问宠物</button>
+                <button id="ask-btn" class="primary-btn small">提问</button>
+                <button id="answer-btn" class="ghost-btn small" hidden>提交作答</button>
             </div>
         </footer>
     </div>

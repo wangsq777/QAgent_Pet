@@ -141,7 +141,6 @@ class ChatApp {
             img.src = customAvatar;
             img.alt = petName;
             img.className = 'pet-avatar-img';
-            img.style.cssText = 'width: 70px; height: 70px; object-fit: cover; border-radius: 50%;';
             petEmojiEl.replaceChildren(img);
             avatarSet = true;
         }
@@ -155,7 +154,6 @@ class ChatApp {
                 img.src = presetImg;
                 img.alt = petName;
                 img.className = 'pet-avatar-img';
-                img.style.cssText = 'width: 70px; height: 70px; object-fit: cover; border-radius: 50%;';
                 petEmojiEl.replaceChildren(img);
             } else {
                 const span = document.createElement('span');
@@ -383,6 +381,15 @@ class ChatApp {
             button.addEventListener('click', () => runAction(button, () => API.proactiveAction(event.event_id, action, event.claim_token)));
             actions.appendChild(button);
         });
+        if (event.source_type === 'learning_nudge' && event.message_context?.learning_session_id) {
+            const resume = document.createElement('button');
+            resume.textContent = '继续学习';
+            resume.onclick = () => {
+                const {pet_id, learning_session_id} = event.message_context;
+                window.location.href = 'learn.html?' + new URLSearchParams({pet_id, session_id: learning_session_id});
+            };
+            actions.prepend(resume);
+        }
         if (event.message_context?.kind === 'weather_outfit') {
             const outfitButton = document.createElement('button');
             outfitButton.type = 'button';
@@ -438,7 +445,7 @@ class ChatApp {
             const img = document.createElement('img');
             img.src = src;
             img.alt = '宠物';
-            img.style.cssText = 'width: 36px; height: 36px; object-fit: cover; border-radius: 50%;';
+            img.className = 'pet-avatar-img';
             return img;
         };
         if (customAvatar && /^data:image\//.test(customAvatar)) {

@@ -684,6 +684,24 @@ async def init_database():
             )
         """)
 
+        columns = {row[1] for row in await (await db.execute("PRAGMA table_info(learning_sessions)")).fetchall()}
+        if "revision" not in columns:
+            await db.execute("ALTER TABLE learning_sessions ADD COLUMN revision TEXT")
+        if "study_mode" not in columns:
+            await db.execute("ALTER TABLE learning_sessions ADD COLUMN study_mode TEXT NOT NULL DEFAULT 'overview'")
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS learning_chapter_state (
+                session_id TEXT NOT NULL REFERENCES learning_sessions(id),
+                chapter_id INTEGER NOT NULL,
+                files_json TEXT,
+                focus_path TEXT NOT NULL DEFAULT '',
+                focus_line INTEGER NOT NULL DEFAULT 1,
+                last_question TEXT NOT NULL DEFAULT '',
+                next_step TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (session_id, chapter_id)
+            )
+        """)
+
         # 陪我学：学习消息记录表
         await db.execute("""
             CREATE TABLE IF NOT EXISTS learning_messages (
