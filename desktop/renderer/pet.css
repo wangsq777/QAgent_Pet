@@ -9,7 +9,7 @@ body {
   margin: 0;
   overflow: hidden;
   background: transparent;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: var(--qa-font, system-ui, sans-serif);
   user-select: none;
 }
 
@@ -39,15 +39,20 @@ body {
   transform: translateY(2px) scale(0.98);
 }
 
+.pet-shell :focus-visible {
+  outline: 2px solid var(--qa-primary, #28543f);
+  outline-offset: 2px;
+}
+
 .pet-image {
   width: 100px;
   height: 100px;
   object-fit: cover;
   border-radius: 50%;
   padding: 0;
-  background: rgba(255, 255, 255, 0.9);
-  border: 2px solid rgba(238, 108, 77, 0.9);
-  box-shadow: 0 14px 34px rgba(80, 45, 20, 0.22);
+  background: var(--qa-surface, #fffdf8);
+  border: 2px solid var(--qa-soft, #e7efdf);
+  box-shadow: 0 10px 24px #253e3340;
   animation: petBreath 2.2s ease-in-out infinite;
   pointer-events: none;
 }
@@ -56,11 +61,11 @@ body {
   min-width: 44px;
   padding: 3px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
-  color: #8a5a2d;
+  background: var(--qa-surface, #fffdf8);
+  color: var(--qa-primary, #28543f);
   font-size: 10px;
   font-weight: 800;
-  box-shadow: 0 6px 18px rgba(80, 45, 20, 0.12);
+  box-shadow: 0 6px 12px #253e3329;
   pointer-events: none;
 }
 
@@ -72,14 +77,14 @@ body {
   min-width: 44px;
   min-height: 28px;
   padding: 6px 11px;
-  border: 1px solid rgba(238, 108, 77, 0.26);
+  border: 1px solid var(--qa-border, #dce3d4);
   border-radius: 999px;
-  background: #fffaf5;
-  color: #e76f51;
+  background: var(--qa-surface, #fffdf8);
+  color: var(--qa-primary, #28543f);
   font-size: 14px;
   font-weight: 900;
   letter-spacing: 0.04em;
-  box-shadow: 0 8px 22px rgba(80, 45, 20, 0.16);
+  box-shadow: 0 8px 16px #253e332e;
   cursor: pointer;
   -webkit-app-region: no-drag;
   animation: bubbleFloat 2.1s ease-in-out infinite;
@@ -92,9 +97,9 @@ body {
   bottom: -5px;
   width: 9px;
   height: 9px;
-  background: #fffaf5;
-  border-right: 1px solid rgba(238, 108, 77, 0.26);
-  border-bottom: 1px solid rgba(238, 108, 77, 0.26);
+  background: var(--qa-surface, #fffdf8);
+  border-right: 1px solid var(--qa-border, #dce3d4);
+  border-bottom: 1px solid var(--qa-border, #dce3d4);
   transform: translateX(-50%) rotate(45deg);
 }
 
@@ -103,8 +108,8 @@ body {
   inset: 14px 8px auto;
   padding: 8px 10px;
   border-radius: 14px;
-  background: rgba(56, 39, 27, 0.88);
-  color: #fff8ee;
+  background: var(--qa-ink, #243e33);
+  color: var(--qa-surface, #fffdf8);
   font-size: 11px;
   line-height: 1.45;
   text-align: center;
@@ -217,4 +222,16 @@ body {
 @keyframes petBookFloat {
   0%, 100% { transform: translateY(0) rotate(-6deg); }
   50% { transform: translateY(-4px) rotate(6deg); }
+}
+
+.pet-shell.is-away .pet-image { animation: petWalk 1.6s ease-in-out infinite; }
+.pet-shell.is-back .pet-image { animation: petWalk .8s ease-in-out 2; border-color: var(--qa-primary, #28543f); }
+.pet-shell.is-waiting .pet-mood { background: var(--qa-accent, #eddfae); color: var(--qa-ink, #243e33); }
+.pet-shell.is-back .pet-mood { background: var(--qa-primary, #28543f); color: var(--qa-surface, #fffdf8); }
+@keyframes petWalk {
+  0%, 100% { transform: translateX(-5px) rotate(-4deg); }
+  50% { transform: translate(5px, -3px) rotate(4deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pet-shell .pet-image, .pet-shell .pet-button::after, .pet-shell .bubble { animation: none !important; }
 }

@@ -113,8 +113,13 @@ async def _transition(db, event: dict[str, Any], target: str, *, now: datetime |
     for key, value in fields.items():
         assignments.append(f"{key} = ?")
         values.append(value)
-    values.append(event["event_id"])
-    await db.execute(f"UPDATE proactive_events SET {', '.join(assignments)} WHERE event_id = ?", values)
+    # A concurrent cancellation or a new claim must win over a stale receipt.
+    values.extend((event["event_id"], current, event.get("claim_token")))
+    written = await db.execute(f"""UPDATE proactive_events SET {', '.join(assignments)}
+        WHERE event_id = ? AND status = ? AND claim_token IS ?""", values)
+    if written.rowcount != 1:
+        await db.rollback()
+        raise ValueError("Event changed before receipt")
     await db.commit()
     cursor = await db.execute("SELECT * FROM proactive_events WHERE event_id = ?", (event["event_id"],))
     return dict(await cursor.fetchone())

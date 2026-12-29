@@ -45,6 +45,10 @@ contextBridge.exposeInMainWorld('__QAGENT_RUNTIME__', {
 });
 
 contextBridge.exposeInMainWorld('desktopAPI', {
+  errand: (operation, input) => ipcRenderer.invoke('api:errand', operation, input),
+  openSource: (url) => ipcRenderer.invoke('app:open-source', url),
+  leisureTimer: (minutes) => ipcRenderer.invoke('app:leisure-timer', minutes),
+  onLeisureTimer: (callback) => ipcRenderer.on('leisure-timer', (_event, state) => callback(state)),
   getConfig: () => ipcRenderer.invoke('app:get-config'),
   getRuntimeInfo: () => ipcRenderer.invoke('app:get-runtime-info'),
   setConfig: (partial) => ipcRenderer.invoke('app:set-config', partial),
@@ -54,6 +58,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   toggleChat: () => ipcRenderer.invoke('app:toggle-chat'),
   showPet: () => ipcRenderer.invoke('app:show-pet'),
   openWebPanel: () => ipcRenderer.invoke('app:open-web'),
+  openNovel: () => ipcRenderer.invoke('app:open-novel'),
   openNovelBook: (bookId) => ipcRenderer.invoke('app:open-novel-book', bookId),
   openFeed: () => ipcRenderer.invoke('app:open-feed'),
   openFeedChannel: (channel) => ipcRenderer.invoke('app:open-feed-channel', channel),

@@ -99,6 +99,7 @@ async def delete_user_book(db, user_id: str, book_id: str) -> bool:
     await db.execute("UPDATE novel_books SET status='hidden', updated_at_utc=? WHERE book_id=?", (now, book_id))
     await db.execute("DELETE FROM novel_chapters WHERE book_id=?", (book_id,))
     await db.execute("DELETE FROM novel_progress WHERE book_id=?", (book_id,))
+    await db.execute("DELETE FROM novel_read_boundaries WHERE book_id=?", (book_id,))
     await db.execute("DELETE FROM novel_shelves WHERE book_id=?", (book_id,))
     await db.commit()
     return True

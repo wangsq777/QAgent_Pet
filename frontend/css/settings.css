@@ -41,17 +41,15 @@
 }
 
 .setting-card.primary-card {
-    background: #fff4ea;
-    border-color: rgba(238, 108, 77, 0.25);
+    background: var(--qa-soft);
+    border-color: rgba(40, 84, 63, 0.25);
 }
 
 .setting-card h2 {
     font-size: 1.1rem;
 }
 
-.setting-action,
-.setting-toggle,
-.setting-badge {
+.setting-toggle {
     width: fit-content;
     min-height: 38px;
     display: inline-flex;
@@ -64,10 +62,9 @@
     text-decoration: none;
 }
 
-.setting-action,
 .setting-toggle.enabled {
     background: var(--accent-coral);
-    color: #fffaf2;
+    color: var(--qa-surface);
 }
 
 .setting-toggle {
@@ -76,11 +73,6 @@
     color: var(--text-primary);
     cursor: pointer;
     font-family: inherit;
-}
-
-.setting-badge {
-    background: var(--accent-teal-soft);
-    color: #17695f;
 }
 
 .setting-card code {
@@ -100,6 +92,32 @@
     cursor: not-allowed;
     opacity: 0.5;
 }
+
+.account-profile-form,
+.account-profile-form fieldset {
+    display: grid;
+    gap: 10px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.account-profile-form label { font-size: 13px; font-weight: 700; }
+.account-profile-form input[type="text"] { width: 100%; min-width: 0; cursor: text; }
+.account-profile-form small { color: var(--qa-muted); }
+.account-profile-form small.is-error { color: var(--qa-danger); }
+
+.account-avatar-row,
+.account-avatar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.account-avatar-row .app-profile-avatar { width: 44px; height: 44px; }
+.account-avatar-actions .setting-toggle[hidden] { display: none; }
 
 .proactive-options {
     display: grid;

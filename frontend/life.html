@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>私人空间 · QAgent</title>
+  <link rel="stylesheet" href="css/shell.css">
+  <link rel="stylesheet" href="css/companion.css">
+  <link rel="stylesheet" href="css/life.css">
+</head>
+<body>
+  <main class="life">
+    <header class="title-row">
+      <div>
+        <h1>我的私人空间</h1>
+        <p>查看桌宠记住的事，管理其他宠物可以看到的内容。</p>
+        <div id="who" class="pet-scope" hidden></div>
+      </div>
+      <button id="add" class="primary" disabled>＋ 记一件事</button>
+    </header>
+    <div role="status" id="status" class="life-status"></div>
+    <div class="layout" id="layout" hidden>
+      <section class="memory-library" aria-labelledby="memory-title">
+        <div class="library-heading">
+          <h2 id="memory-title" tabindex="-1">生活记忆</h2>
+          <button id="refresh" type="button">刷新</button>
+        </div>
+        <div class="tools">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 4 4"/></svg>
+          <input type="search" id="search" aria-label="搜索记忆" placeholder="搜索记忆内容">
+        </div>
+        <nav aria-label="按分类查看" id="filters"></nav>
+        <div id="records"></div>
+        <button id="more" hidden>加载更早的记忆</button>
+      </section>
+      <aside>
+        <section id="invite" hidden>
+          <div class="invite-heading"><img id="avatar" alt=""><b id="topic"></b></div>
+          <p id="question"></p>
+          <button id="answer">回应邀请</button>
+          <div id="reply" aria-live="polite"></div>
+        </section>
+        <section class="journal">
+          <div class="journal-title">
+            <h2>桌宠日记</h2>
+            <label><input type="checkbox" id="diary"> 在本机生成</label>
+          </div>
+          <div id="entries"></div>
+        </section>
+        <section>
+          <details id="progress">
+            <summary>我的阅读进度</summary>
+            <p class="hint">来自这个账号的最近阅读记录，所有宠物共用书架。进度不写入日记。</p>
+            <div id="books"></div>
+            <a href="want.html?tab=leisure">打开书架 ↗</a>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <dialog id="editor" aria-labelledby="heading">
+    <form id="form">
+      <h2 id="heading"></h2>
+      <label id="subject-row">分类
+        <select id="subject">
+          <option value="interest">喜欢的事</option><option value="avoidance">不喜欢的事</option>
+          <option value="wish">愿望</option><option value="ongoing_topic">正在做的事</option>
+          <option value="person">重要的人</option><option value="experience">共同回忆</option>
+        </select>
+      </label>
+      <label id="value-row">内容<textarea id="value" rows="4"></textarea></label>
+      <p id="explain"></p>
+      <p role="alert" id="editor-error"></p>
+      <footer>
+        <button id="cancel" type="button">取消</button>
+        <button id="save" class="primary" type="submit">保存</button>
+      </footer>
+    </form>
+  </dialog>
+  <script src="js/api.js"></script>
+  <script src="js/shell.js"></script>
+  <script src="js/companion.js"></script>
+  <script src="js/errands.js"></script>
+  <script src="js/life.js"></script>
+</body>
+</html>

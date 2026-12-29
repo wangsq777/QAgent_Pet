@@ -29,6 +29,7 @@ class ChatApp {
         this.loadPetStatus();
         this.bindEvents();
         this.initVisitFeature();
+        QACompanion.bind(document.getElementById('messages-container'), phrase => this.sendMessage(phrase));
     }
 
     // 宠物类型对应的 emoji
@@ -163,8 +164,6 @@ class ChatApp {
             }
         }
         
-        document.getElementById('pet-color').style.background = petColor;
-        document.getElementById('pet-color').textContent = petName;
         document.getElementById('header-pet-name').textContent = petName;
         document.documentElement.style.setProperty('--pet-accent', petColor);
         document.documentElement.style.setProperty('--pet-accent-soft', this.hexToRgba(petColor, 0.16));
@@ -238,6 +237,7 @@ class ChatApp {
     }
 
     async loadHistoryMessages() {
+        const status = document.getElementById('chat-history-status');
         try {
             // 同时获取消息、会话详情、记忆面板以同步所有数据
             const [messagesResponse, sessionResponse, memoryData] = await Promise.all([
@@ -271,12 +271,14 @@ class ChatApp {
             if (!hasWelcomeMsg && this.welcomeMessage?.content) {
                 this.loadWelcomeMessage();
             }
+            if (!status.hidden) status.textContent = '发条消息，或选一个快捷操作。';
         } catch (error) {
             console.error('加载历史消息失败:', error);
             // 加载失败时，直接显示欢迎消息
             if (this.welcomeMessage?.content) {
                 this.loadWelcomeMessage();
             }
+            if (!status.hidden) status.textContent = '暂时无法读取聊天记录。';
         }
     }
 
@@ -287,7 +289,7 @@ class ChatApp {
         sendBtn.addEventListener('click', () => this.sendMessage());
         input.addEventListener('input', () => this.autoResizeTextarea(input));
         input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
                 this.sendMessage();
             }
@@ -302,6 +304,10 @@ class ChatApp {
         });
 
         document.getElementById('memory-panel-btn').addEventListener('click', () => this.toggleMemoryPanel());
+        document.getElementById('memory-close').addEventListener('click', () => this.toggleMemoryPanel());
+        document.getElementById('memory-panel').addEventListener('keydown', event => {
+            if (event.key === 'Escape') this.toggleMemoryPanel();
+        });
 
         const learnBtn = document.getElementById('learn-with-me-btn');
         if (learnBtn) {
@@ -358,7 +364,9 @@ class ChatApp {
                 created_at: new Date().toISOString()
             });
             try { await API.proactiveOpened(event.event_id, event.claim_token); } catch (error) {}
-            this.appendProactiveActions(event);
+            if (event.message_context?.kind === 'errand') {
+                QACompanion.render(document.getElementById('messages-container'), {type:'inbox', id:event.message_context.errand_id});
+            } else this.appendProactiveActions(event);
         });
     }
 
@@ -423,6 +431,7 @@ class ChatApp {
     }
 
     addMessage(msg) {
+        document.getElementById('chat-history-status').hidden = true;
         const msgDiv = document.createElement('div');
         const isUser = msg.role === 'user';
         msgDiv.className = `message ${isUser ? 'user-message' : 'pet-message'}`;
@@ -481,14 +490,14 @@ class ChatApp {
         this.messages.push(msg);
     }
 
-    async sendMessage() {
+    async sendMessage(phrase) {
         const input = document.getElementById('message-input');
-        const content = input.value.trim();
+        const content = phrase || input.value.trim();
 
         if (!content || this.isLoading) return;
 
         this.isLoading = true;
-        input.value = '';
+        if (!phrase) input.value = '';
         this.autoResizeTextarea(input);
         this.showLoading(true);
 
@@ -506,6 +515,8 @@ class ChatApp {
                 content: response.reply,
                 created_at: new Date().toISOString()
             });
+
+            QACompanion.render(document.getElementById('messages-container'), response.action);
 
             // 处理日常分享消息
             if (response.daily_share?.content) {
@@ -699,11 +710,16 @@ class ChatApp {
 
     async toggleMemoryPanel() {
         const panel = document.getElementById('memory-panel');
+        const toggle = document.getElementById('memory-panel-btn');
         if (panel.style.display === 'none') {
             panel.style.display = 'block';
+            toggle.setAttribute('aria-expanded', 'true');
+            document.getElementById('memory-close').focus();
             this.loadMemoryPanel();
         } else {
             panel.style.display = 'none';
+            toggle.setAttribute('aria-expanded', 'false');
+            toggle.focus();
         }
     }
 

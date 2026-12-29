@@ -1,6 +1,7 @@
 """
 工具调用执行器 - 支持 Agent 调用各种工具
 """
+import inspect
 import re
 import json
 from typing import Optional, Dict, Any, List, Callable
@@ -11,7 +12,10 @@ from dataclasses import dataclass
 TOOL_ARG_SCHEMAS = {
     "query_weather": {
         "location": {"type": str, "max_length": 50, "pattern": r'^[一-龥a-zA-Z\s\-]+$'}
-    }
+    },
+    "list_bookshelf": {},
+    "get_reading_progress": {"book_id": {"type": str, "max_length": 128}},
+    "open_book": {"book_id": {"type": str, "max_length": 128, "required": True}},
 }
 
 
@@ -23,25 +27,44 @@ class ToolResult:
     error: str = None
 
 
+@dataclass(frozen=True)
+class LocalToolContext:
+    """Provided by the authenticated route, never decoded from a tool's arguments."""
+    db: Any
+    user_id: str
+
+
 class ToolExecutor:
     """工具调用执行器"""
 
     def __init__(self):
         self._tools: Dict[str, Callable] = {}
+        self._local_only = set()
 
-    def register(self, name: str, func: Callable):
+    def register(self, name: str, func: Callable, *, local_only: bool = False):
         """注册工具"""
         self._tools[name] = func
+        if local_only:
+            self._local_only.add(name)
 
-    async def execute(self, tool_name: str, args: Dict[str, Any]) -> ToolResult:
+    async def execute(self, tool_name: str, args: Dict[str, Any], *,
+                      context: Optional[LocalToolContext] = None) -> ToolResult:
         """执行工具调用"""
-        if tool_name not in self._tools:
+        if not isinstance(tool_name, str) or tool_name not in self._tools:
             return ToolResult(success=False, error=f"未知工具: {tool_name}")
+        if tool_name in self._local_only and not isinstance(context, LocalToolContext):
+            return ToolResult(False, error="仅限已授权的本地指令")
+        if not isinstance(args, dict):
+            return ToolResult(False, error="参数必须是对象")
 
         # 参数验证
         schema = TOOL_ARG_SCHEMAS.get(tool_name)
-        if schema:
+        if schema is not None:
+            if args.keys() - schema.keys():
+                return ToolResult(False, error="未知参数")
             for key, rules in schema.items():
+                if rules.get("required") and not args.get(key):
+                    return ToolResult(False, error=f"缺少参数: {key}")
                 if key in args:
                     value = args[key]
                     if not isinstance(value, rules["type"]):
@@ -53,11 +76,9 @@ class ToolExecutor:
 
         try:
             func = self._tools[tool_name]
-            # 支持异步和同步函数
-            if hasattr(func, '__code__') and func.__code__.co_flags & 0x80:  # async function
-                result = await func(**args)
-            else:
-                result = func(**args)
+            result = func(context, **args) if tool_name in self._local_only else func(**args)
+            if inspect.isawaitable(result):
+                result = await result
             return ToolResult(success=True, result=result)
         except Exception as e:
             return ToolResult(success=False, error=str(e))
@@ -78,7 +99,7 @@ class ToolExecutor:
         for match in re.finditer(pattern1, text, re.IGNORECASE):
             try:
                 data = json.loads(match.group(1))
-                if 'tool' in data:
+                if isinstance(data, dict) and isinstance(data.get('tool'), str):
                     tool_calls.append({
                         'tool': data['tool'],
                         'args': data.get('args', {})
@@ -88,7 +109,8 @@ class ToolExecutor:
         
         # 格式2: JSON 对象
         pattern2 = r'\{\s*"tool"\s*:\s*"([^"]+)"[\s\S]*?"args"\s*:\s*(\{[\s\S]*?\})'
-        for match in re.finditer(pattern2, text):
+        # A wrapped JSON call already matched above must not run twice.
+        for match in re.finditer(pattern2, re.sub(pattern1, '', text, flags=re.IGNORECASE)):
             try:
                 tool_name = match.group(1)
                 args = json.loads(match.group(2))

@@ -3,23 +3,27 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>宠物控制中心 - QAgent Pet</title>
+    <title>聊天 · QAgent</title>
     <link rel="stylesheet" href="css/shell.css?v=3">
     <link rel="stylesheet" href="css/chat.css?v=5">
+    <link rel="stylesheet" href="css/companion.css">
 </head>
 <body>
     <div class="chat-container app-chat-shell">
         <main class="main-chat">
             <div class="chat-header">
                 <div class="chat-header-meta">
-                    <span class="chat-kicker">宠物控制中心</span>
-                    <span class="chat-title">正在和 <span id="header-pet-name">Hot Dog</span> 聊天</span>
-                    <span class="chat-subtitle">它会把对话沉淀成记忆，用长期陪伴慢慢理解你。</span>
+                    <h1 class="chat-title">和 <span id="header-pet-name">Hot Dog</span> 聊天</h1>
                 </div>
-                <button id="invite-visit-btn" class="invite-visit-btn" style="display:none;" title="邀请另一只宠物来串门">邀请串门</button>
+                <div class="chat-header-actions">
+                    <button id="invite-visit-btn" class="invite-visit-btn" style="display:none;" title="邀请另一只宠物来串门">邀请串门</button>
+                    <button id="memory-panel-btn" class="memory-btn" type="button" aria-controls="memory-panel" aria-expanded="false">记忆档案</button>
+                </div>
             </div>
 
-            <div id="messages-container" class="messages-container"></div>
+            <div id="messages-container" class="messages-container">
+                <p id="chat-history-status" role="status">正在读取聊天记录…</p>
+            </div>
 
             <div id="loading-indicator" class="loading-indicator" style="display: none;">
                 <div class="loading-dots">
@@ -29,10 +33,10 @@
 
             <div class="input-area">
                 <div class="input-shell">
-                    <textarea id="message-input" placeholder="和你的桌面电子宠物说点什么，按 Enter 发送，Shift + Enter 换行。" rows="1"></textarea>
+                    <textarea id="message-input" aria-label="聊天消息" placeholder="今天想聊点什么？" rows="1"></textarea>
                     <button id="send-btn">发送</button>
                 </div>
-                <div class="input-tip">💬 聊得越多，它越懂你；陪得越久，关系越亲近。</div>
+                <div class="input-tip">Enter 发送 · Shift + Enter 换行 · Ctrl / ⌘ + Shift + Y 收起或恢复娱乐窗口</div>
             </div>
 
             <div id="visit-panel" class="visit-panel-overlay" style="display:none;">
@@ -68,8 +72,11 @@
                 </div>
             </div>
 
-            <aside id="memory-panel" class="memory-panel" style="display: none;">
-                <h3>记忆档案</h3>
+            <aside id="memory-panel" class="memory-panel" style="display: none;" aria-labelledby="memory-title">
+                <div class="memory-panel-header">
+                    <h3 id="memory-title">记忆档案</h3>
+                    <button id="memory-close" type="button" class="memory-btn">关闭</button>
+                </div>
 
                 <div class="panel-section">
                     <h4>会话亲密度</h4>
@@ -157,7 +164,6 @@
         <aside class="sidebar status-sidebar">
             <div class="sidebar-header">
                 <button id="back-btn" class="back-btn">← 宠物广场</button>
-                <button id="memory-panel-btn" class="memory-btn">记忆档案</button>
             </div>
 
             <div class="pet-info">
@@ -165,7 +171,6 @@
                     <img src="images/hot_dog.png" alt="宠物" class="pet-avatar-img">
                 </div>
                 <h2 id="pet-name">Hot Dog</h2>
-                <div class="pet-badge" id="pet-color" style="background: #ee6c4d;">Hot Dog</div>
                 <span id="pet-status" class="pet-status normal">待机陪伴</span>
             </div>
 
@@ -185,8 +190,8 @@
                 <h3>关系等级</h3>
                 <div class="intimacy-circle">
                     <svg viewBox="0 0 100 100">
-                        <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(84, 62, 40, 0.12)" stroke-width="8"/>
-                        <circle id="intimacy-ring" cx="50" cy="50" r="45" fill="none" stroke="#ee6c4d" stroke-width="8"
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="var(--qa-border)" stroke-width="8"/>
+                        <circle id="intimacy-ring" cx="50" cy="50" r="45" fill="none" stroke="var(--qa-primary)" stroke-width="8"
                                 stroke-dasharray="283" stroke-dashoffset="283" stroke-linecap="round"/>
                     </svg>
                     <div class="intimacy-text">
@@ -271,6 +276,8 @@
 
     <script src="js/api.js?v=4"></script>
     <script src="js/shell.js?v=4"></script>
+    <script src="js/companion.js"></script>
+    <script src="js/errands.js"></script>
     <script src="js/app.js?v=4"></script>
     <script>
         initAppShell('chat');

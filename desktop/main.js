@@ -5,6 +5,8 @@ const https = require('https');
 const crypto = require('crypto');
 const { fileURLToPath } = require('url');
 const { spawn } = require('child_process');
+const { createLeisureController } = require('./leisure');
+const { createErrandBridge } = require('./errands');
 
 // 视频小窗允许页面免手势自动播放(小窗刷视频不该每次先点一下)。
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -30,6 +32,7 @@ const FEED_CHANNELS = {
   taobao: { name: '淘宝', url: 'https://www.taobao.com', host: 'www.taobao.com', mobile: false, bounds: { width: 960, height: 700 } }
 };
 // 老板键:全局快捷键,一键隐藏小窗并暂停声音;再按恢复显示。选冷门组合避免抢占常用软件快捷键。
+const CHAT_KEY = 'CommandOrControl+Shift+Space';
 const FEED_BOSS_KEY = 'CommandOrControl+Shift+Y';
 const FEED_MOBILE_BOUNDS = { width: 420, height: 700 };
 const FEED_DESKTOP_BOUNDS = { width: 640, height: 480 };
@@ -493,10 +496,6 @@ function effectiveRuntimeSettings() {
   };
 }
 
-function hasRuntimeConfiguration() {
-  return Boolean(effectiveRuntimeSettings().LLM_API_KEY);
-}
-
 function publicRuntimeInfo() {
   const values = effectiveRuntimeSettings();
   return {
@@ -718,6 +717,8 @@ function backendEnvironment() {
   return {
     ...process.env,
     QAGENT_DATA_DIR: app.getPath('userData'),
+    // Older desktop .env files only listed localhost, which excludes file:// panels.
+    CORS_ORIGINS: 'http://localhost:10000,http://127.0.0.1:10000,null',
     QAGENT_ENV_FILE: effectiveEnvPath(),
     // 环境变量优先级高于 env 文件,保证后端与本进程持有同一令牌
     API_KEY: ensureBackendApiKey(),
@@ -800,7 +801,8 @@ async function ensureSessionInternal(depth = 0) {
   const latest = readConfig();
   const identityChanged = latest.pet_type !== body.pet_type
     || (latest.custom_pet_id || null) !== (body.custom_pet_id || null);
-  if (identityChanged && depth < 2) {
+  if (identityChanged) {
+    if (depth >= 2) throw new Error('宠物切换中，请稍后再试。');
     return ensureSessionInternal(depth + 1);
   }
 
@@ -892,6 +894,7 @@ function buildAppMenu() {
             await ensureSession().catch(() => null);
             updateTrayMenu();
             sendToWindows('config-updated', readConfig());
+            trackErrandState();
             sendToWindows('pet-refresh');
           }
         }))
@@ -899,7 +902,9 @@ function buildAppMenu() {
     : [];
   const template = [
     { label: '显示桌宠', click: () => showPetWindow() },
-    { label: '打开完整 Web 面板', click: () => openWebPanel() },
+    { label: `打开轻聊天 (${CHAT_KEY})`, click: focusChatWindow },
+    ...(leisure.deadline() ? [{ label: '取消休息计时', click: () => leisure.schedule(0) }] : []),
+    { label: '打开控制中心', click: () => openWebPanel() },
     { label: '摸鱼·小说阅读', click: () => toggleNovelWindow() },
     {
       label: '摸鱼·刷一刷',
@@ -911,7 +916,7 @@ function buildAppMenu() {
         { label: '淘宝', click: () => openFeedChannel('taobao') },
         { type: 'separator' },
         { label: '播放 B 站链接…', click: () => openFeedVideoPrompt() },
-        { label: `老板键·隐藏/显示小窗 (${FEED_BOSS_KEY})`, click: () => toggleFeedBossKey() },
+        { label: `收起 / 恢复全部娱乐窗口 (${FEED_BOSS_KEY})`, click: leisure.toggle },
         { label: '显示/隐藏视频小窗', click: () => toggleFeedWindow() }
       ]
     },
@@ -924,6 +929,7 @@ function buildAppMenu() {
         patchConfig({ dnd: !readConfig().dnd });
         updateTrayMenu();
         sendToWindows('config-updated', readConfig());
+        trackErrandState();
       }
     },
     {
@@ -941,6 +947,7 @@ function buildAppMenu() {
             await ensureSession().catch(() => null);
             updateTrayMenu();
             sendToWindows('config-updated', readConfig());
+            trackErrandState();
             sendToWindows('pet-refresh');
           }
         })),
@@ -981,7 +988,9 @@ async function refreshCustomPetList() {
 }
 
 function showPetWindow() {
-  if (!petWindow) return;
+  if (!petWindow || petWindow.isDestroyed()) return;
+  const bounds = clampBoundsToDisplays(petWindow.getBounds());
+  if (bounds) petWindow.setBounds(bounds);
   petWindow.show();
   petWindow.focus();
 }
@@ -1064,8 +1073,10 @@ function createChatWindow() {
   if (chatWindow && !chatWindow.isDestroyed()) return chatWindow;
 
   chatWindow = new BrowserWindow({
-    width: 360,
-    height: 500,
+    width: 380,
+    height: 580,
+    minWidth: 340,
+    minHeight: 460,
     show: false,
     resizable: true,
     alwaysOnTop: true,
@@ -1091,6 +1102,12 @@ function createChatWindow() {
   });
 }
 
+function focusChatWindow() {
+  if (!chatWindow || !chatWindow.isVisible()) toggleChatWindow();
+  else chatWindow.focus();
+  chatWindow.webContents.send('focus-composer');
+}
+
 function toggleChatWindow() {
   if (!chatWindow) createChatWindow();
 
@@ -1101,7 +1118,13 @@ function toggleChatWindow() {
 
   const petBounds = petWindow?.getBounds();
   if (petBounds) {
-    chatWindow.setPosition(Math.max(0, petBounds.x - 380), Math.max(0, petBounds.y - 40));
+    const area = screen.getDisplayMatching(petBounds).workArea;
+    const { width, height } = chatWindow.getBounds();
+    const x = petBounds.x - width - 12;
+    chatWindow.setPosition(
+      Math.max(area.x, Math.min(x < area.x ? petBounds.x + petBounds.width + 12 : x, area.x + area.width - width)),
+      Math.max(area.y, Math.min(petBounds.y - 40, area.y + area.height - height))
+    );
   }
   chatWindow.show();
   chatWindow.focus();
@@ -1264,15 +1287,12 @@ function queueSavePetBounds() {
   }, 400);
 }
 
-// 显示器移除/分辨率变化后,把仍可见的桌宠窗与小窗拉回有效屏幕内。
+// 收起的窗口也要重新定位，避免拔掉副屏后恢复到屏幕外。
 function clampWindowsToDisplays() {
-  if (petWindow && !petWindow.isDestroyed() && petWindow.isVisible()) {
-    const next = clampBoundsToDisplays(petWindow.getBounds());
-    if (next) petWindow.setBounds(next);
-  }
-  if (feedWindow && !feedWindow.isDestroyed() && feedWindow.isVisible()) {
-    const next = clampBoundsToDisplays(feedWindow.getBounds());
-    if (next) feedWindow.setBounds(next);
+  for (const win of [petWindow, feedWindow, novelWindow, chatWindow, webWindow, setupWindow]) {
+    if (!win || win.isDestroyed()) continue;
+    const next = clampBoundsToDisplays(win.getBounds());
+    if (next) win.setBounds(next);
   }
 }
 
@@ -1510,6 +1530,7 @@ function toggleFeedWindow() {
     createFeedWindow();
   }
   if (feedWindow.isVisible()) {
+    pauseFeedMedia();
     feedWindow.hide();
     return;
   }
@@ -1563,15 +1584,26 @@ function resumeFeedMedia() {
   try { feedWindow.webContents.audioMuted = false; } catch (error) { /* 最佳努力 */ }
 }
 
-function toggleFeedBossKey() {
-  if (feedWindow && !feedWindow.isDestroyed() && feedWindow.isVisible()) {
-    pauseFeedMedia();
-    feedWindow.hide();
-    return;
-  }
-  showFeedWindow();
-  resumeFeedMedia();
+function showingLeisurePanel() {
+  if (!webWindow || webWindow.isDestroyed()) return false;
+  if (embeddedFeedGuests.size) return true;
+  try {
+    const url = new URL(webWindow.webContents.getURL());
+    return url.pathname.endsWith('/story.html') || (url.pathname.endsWith('/want.html') && url.searchParams.get('tab') !== 'learn');
+  } catch { return false; }
 }
+
+const leisure = createLeisureController({
+  targets: () => [
+    { win: novelWindow },
+    { win: feedWindow, media: feedWindow ? [feedWindow.webContents] : [] },
+    ...(showingLeisurePanel() ? [{ win: webWindow, media: [...embeddedFeedGuests] }] : [])
+  ],
+  publish: (state) => {
+    updateTrayMenu();
+    sendToWindows('leisure-timer', { ...state, silent: Boolean(readConfig().dnd) });
+  }
+});
 
 // 打开视频小窗并直达指定网页渠道(B站/小红书/抖音/快手/淘宝)。托盘与 IPC 共用。
 function openFeedChannel(channel) {
@@ -1741,11 +1773,11 @@ function navigateFeed(rawUrl) {
   return true;
 }
 
-async function openWebPanel(learning = null) {
+async function openWebPanel(learning = null, page = 'today.html') {
   const backend = await ensureBackendReady();
   if (!backend.ok) {
     dialog.showErrorBox(APP_NAME, backend.error || '后端启动失败');
-    return;
+    return false;
   }
   await ensureSession();
   const cfg = readConfig();
@@ -1755,8 +1787,8 @@ async function openWebPanel(learning = null) {
     webWindow = new BrowserWindow({
       width: 1180,
       height: 780,
-      minWidth: 960,
-      minHeight: 640,
+      minWidth: 420,
+      minHeight: 540,
       title: 'QAgent Pet 控制中心',
       webPreferences: {
         preload: path.join(desktopRoot, 'preload_web.js'),
@@ -1806,6 +1838,7 @@ async function openWebPanel(learning = null) {
 
     webWindow.webContents.on('did-attach-webview', (_event, guestContents) => {
       embeddedFeedGuests.add(guestContents);
+      leisure.attachGuest(webWindow, guestContents);
       guestContents.once('destroyed', () => embeddedFeedGuests.delete(guestContents));
       guestContents.setWindowOpenHandler(({ url }) => {
         if (isTrustedEmbeddedFeedUrl(url)) guestContents.loadURL(url).catch(() => {});
@@ -1826,10 +1859,11 @@ async function openWebPanel(learning = null) {
       query: { pet_id: learning.pet_id, session_id: learning.learning_session_id }
     });
   } else {
-    await webWindow.loadFile(path.join(projectRoot, 'frontend', 'chat.html'));
+    await webWindow.loadFile(path.join(frontendRoot, page));
   }
   webWindow.show();
   webWindow.focus();
+  return true;
 }
 
 function sendToWindows(channel, payload) {
@@ -1869,7 +1903,7 @@ async function claimProactiveEvent() {
         idle_state: { idle_seconds: idleSeconds, active_streak_minutes: activeStreakMinutes }
       }
     });
-    if (result?.event) {
+    if (result?.event && cfg.session_id === readConfig().session_id && !readConfig().dnd) {
       sendToWindows('proactive-event', result.event);
     }
     return result?.event || null;
@@ -1881,7 +1915,33 @@ async function claimProactiveEvent() {
   }
 }
 
+let taskTimer = null;
+let taskGeneration = 0;
+async function trackErrandState() {
+  clearTimeout(taskTimer);
+  const generation = ++taskGeneration;
+  const { session_id, dnd } = readConfig();
+  const publish = phase => petWindow?.webContents.send('errand-state', { phase, session_id });
+  if (!session_id || dnd || isQuitting) { publish(''); return; }
+  let delay = 60000;
+  try {
+    const { errands } = await requestJson(`/api/sessions/${encodeURIComponent(session_id)}/errands`);
+    if (generation !== taskGeneration || readConfig().session_id !== session_id) return;
+    const active = errands.some(item => item.status === 'running' ||
+      (item.status === 'queued' && (!item.next_check_at_utc || Date.parse(item.next_check_at_utc) <= Date.now())));
+    const ready = errands.some(item => !item.last_error && Date.now() - Date.parse(item.last_check_at_utc) < 12000 &&
+      ((item.status === 'completed' && (item.items?.length || item.kind === 'price')) ||
+       (item.status === 'queued' && item.items?.some(result =>
+         Math.abs(Date.parse(result.checked_at_utc) - Date.parse(item.last_check_at_utc)) < 2000))));
+    const waiting = errands.some(item => item.status === 'queued' && Date.parse(item.next_check_at_utc) > Date.now());
+    publish(active ? 'away' : ready ? 'returned' : waiting ? 'waiting' : '');
+    if (active || ready) delay = 3000;
+  } catch { if (generation === taskGeneration) publish(''); }
+  if (!isQuitting && generation === taskGeneration) taskTimer = setTimeout(trackErrandState, delay);
+}
+
 function startProactivePolling() {
+  trackErrandState();
   if (proactiveTimer) clearInterval(proactiveTimer);
   claimProactiveEvent();
   proactiveTimer = setInterval(() => claimProactiveEvent(), 60 * 1000);
@@ -1935,6 +1995,15 @@ function registerIpc() {
   ipcMain.on('app:get-config-sync', (event) => {
     event.returnValue = isLocalPanelFrame(event) ? readConfig() : {};
   });
+  const errands = createErrandBridge({ current: readConfig, request: requestJson, open: url => shell.openExternal(url) });
+  guardedHandle('api:errand', async (_event, operation, input) => {
+    const result = await errands.call(operation, input);
+    if (['discover', 'watch', 'price', 'change'].includes(operation)) trackErrandState();
+    return result;
+  });
+  guardedHandle('app:open-source', (_event, url) => errands.source(url));
+  guardedHandle('app:leisure-timer', (_event, minutes) =>
+    minutes === undefined ? leisure.deadline() : leisure.schedule(minutes));
   guardedHandle('app:get-config', async () => readConfig());
   guardedHandle('app:get-runtime-info', async () => publicRuntimeInfo());
   guardedHandle('app:save-runtime-settings', async (_event, input) => writeRuntimeSettings(input || {}));
@@ -1967,7 +2036,12 @@ function registerIpc() {
     return next;
   });
   guardedHandle('app:set-config', async (_event, partial) => {
+    const previous = readConfig();
     const next = patchConfig(partial || {});
+    if (previous.session_id !== next.session_id || previous.dnd !== next.dnd) {
+      trackErrandState();
+      if (previous.session_id !== next.session_id) chatWindow?.webContents.send('pet-refresh');
+    }
     updateTrayMenu();
     sendToWindows('config-updated', next);
     return next;
@@ -1986,7 +2060,15 @@ function registerIpc() {
     }
     return openWebPanel(context);
   });
-  guardedHandle('app:open-web', async () => openWebPanel());
+  guardedHandle('app:open-web', async (event) => {
+    const sourceChat = event.sender === chatWindow?.webContents ? chatWindow : null;
+    if (await openWebPanel() && sourceChat && !sourceChat.isDestroyed()) {
+      sourceChat.hide();
+    }
+  });
+  guardedHandle('app:open-planner', async () => openWebPanel(null, 'planner.html'));
+  guardedHandle('app:open-briefing', async () => openWebPanel(null, 'briefing.html'));
+  guardedHandle('app:open-story', async () => openWebPanel(null, 'story.html'));
   guardedHandle('app:quit', async () => {
     isQuitting = true;
     app.quit();
@@ -1997,8 +2079,10 @@ function registerIpc() {
     const cfg = readConfig();
     return getPetImagePath(cfg.pet_type, cfg.custom_pet_raw_type);
   });
-  guardedHandle('app:notify-chat-done', async () => {
-    sendToWindows('pet-refresh');
+  guardedHandle('app:notify-chat-done', async (_event) => {
+    // Refreshing the sending chat would erase its interactive reply.
+    petWindow?.webContents.send('pet-refresh');
+    if (_event.sender !== chatWindow?.webContents) chatWindow?.webContents.send('pet-refresh');
   });
 
   guardedHandle('api:get-messages', async () => {
@@ -2009,8 +2093,9 @@ function registerIpc() {
     const cfg = await ensureSession();
     return requestJson(`/api/sessions/${cfg.session_id}/pet-status`);
   });
-  guardedHandle('api:chat', async (_event, content) => {
+  guardedHandle('api:chat', async (_event, content, expectedSession) => {
     const cfg = await ensureSession();
+    if (expectedSession !== cfg.session_id) throw new Error('宠物已切换，请重新发送。');
     return requestJson(`/api/sessions/${cfg.session_id}/chat`, {
       method: 'POST',
       body: { content }
@@ -2039,7 +2124,10 @@ function registerIpc() {
   // 摸鱼·小说阅读窗
   guardedHandle('app:open-novel', async () => { showNovelWindow(); return true; });
   guardedHandle('app:open-novel-book', async (_event, bookId) => {
-    openNovelBook(typeof bookId === 'string' ? bookId : null);
+    if (bookId != null && (typeof bookId !== 'string' || !/^[a-z0-9_-]+(?:\.[a-z0-9_-]+)*$/i.test(bookId) || bookId.length > 128)) {
+      throw new Error('书籍编号无效');
+    }
+    openNovelBook(bookId || null);
     return true;
   });
   guardedHandle('app:hide-novel', async () => {
@@ -2077,7 +2165,11 @@ function registerIpc() {
   // 摸鱼·视频小窗
   guardedHandle('app:open-feed', async () => { showFeedWindow(); return true; });
   // 打开小窗并直达指定渠道(B站/小红书/抖音),供托盘/Web 面板调用。
-  guardedHandle('app:open-feed-channel', async (_event, channel) => { openFeedChannel(channel); return true; });
+  guardedHandle('app:open-feed-channel', async (_event, channel) => {
+    if (typeof channel !== 'string' || !Object.hasOwn(FEED_CHANNELS, channel)) throw new Error('未知频道');
+    openFeedChannel(channel);
+    return true;
+  });
   guardedHandle('feed:embedded-target', async (_event, request) => resolveEmbeddedFeedTarget(request));
   // 摸鱼 preload(小窗与 Codex 嵌入 webview 同款)查询自身运行上下文:
   // 嵌入模式不注入浮条、B 站卡片点击恢复页内跳转;小窗恒为 embedded=false。
@@ -2139,6 +2231,8 @@ function registerIpc() {
   guardedHandle('api:novel-mine', async () => novelApi('GET', '/api/leisure/novels/mine'));
   guardedHandle('api:novel-chapters', async (_event, bookId) => novelApi('GET', `/api/leisure/novels/${bookId}/chapters`));
   guardedHandle('api:novel-chapter', async (_event, bookId, chapterId) => novelApi('GET', `/api/leisure/novels/${bookId}/chapters/${chapterId}`));
+  guardedHandle('api:novel-recap', async (_event, bookId) =>
+    novelApi('GET', `/api/leisure/novels/${encodeURIComponent(bookId)}/recap`));
   guardedHandle('api:novel-progress-get', async (_event, bookId) => novelApi('GET', `/api/leisure/novels/${bookId}/progress`));
   guardedHandle('api:novel-progress-save', async (_event, bookId, body) => novelApi('PUT', `/api/leisure/novels/${bookId}/progress`, body));
   guardedHandle('api:novel-session-open', async (_event, bookId) => {
@@ -2183,19 +2277,17 @@ app.whenReady().then(async () => {
   createTray();
   // 开机自启:按配置同步登录项设置(openAsHidden 不在 Dock 抢占焦点)。
   try {
-    app.setLoginItemSettings({ openAtLogin: Boolean(readConfig().autostart), openAsHidden: true });
+    if (readConfig().autostart) app.setLoginItemSettings({ openAtLogin: true, openAsHidden: true });
   } catch (error) { /* 平台不支持时静默跳过 */ }
-  // 老板键常驻注册:任何界面下一键隐藏(并暂停)视频小窗。
-  globalShortcut.register(FEED_BOSS_KEY, toggleFeedBossKey);
+  globalShortcut.register(FEED_BOSS_KEY, leisure.toggle);
+  globalShortcut.register(CHAT_KEY, focusChatWindow);
+  powerMonitor.on('resume', leisure.check);
   // 显示器移除/参数变化后,把仍可见的桌宠窗与视频小窗拉回有效屏幕。
   screen.on('display-removed', clampWindowsToDisplays);
   screen.on('display-metrics-changed', clampWindowsToDisplays);
 
-  if (hasRuntimeConfiguration()) {
-    await startCoreApp();
-  } else {
-    createSetupWindow({ required: true });
-  }
+  // Local reading and explicit commands work without a model provider.
+  await startCoreApp();
 });
 
 app.on('window-all-closed', () => {
@@ -2211,6 +2303,7 @@ app.on('before-quit', () => {
   }
   if (proactiveTimer) clearInterval(proactiveTimer);
   if (idleStreakTimer) clearInterval(idleStreakTimer);
+  clearTimeout(taskTimer);
 });
 
 powerMonitor.on('resume', () => {

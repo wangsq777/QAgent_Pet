@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>事件时间线 · QAgent</title>
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/companion.css">
+    <link rel="stylesheet" href="css/workbench.css">
+    <link rel="stylesheet" href="css/briefing.css">
+</head>
+<body>
+    <main class="workbench briefing">
+        <header class="workbench-heading">
+            <div>
+                <h1>事件时间线</h1>
+                <p>把不同来源的说法按日期排在一起，回到原文核对传闻和回应。</p>
+            </div>
+        </header>
+        <div class="workbench-layout">
+            <section class="workbench-panel" aria-labelledby="materials-title">
+                <div class="workbench-panel-heading">
+                    <h2 id="materials-title">事件材料</h2>
+                    <button class="qa-quiet" type="button" id="example">试用虚构示例</button>
+                </div>
+                <form id="briefing-form" class="qa-card" autocomplete="off">
+                    <label class="field" for="url">
+                        中文维基百科词条链接（可选）
+                        <input id="url" type="url" maxlength="1024" placeholder="https://zh.wikipedia.org/wiki/词条名">
+                    </label>
+                    <label class="qa-check" id="permission" hidden>
+                        <input id="consent" type="checkbox">
+                        <span>同意此次仅将词条名发给中文维基百科，读取公开正文。</span>
+                    </label>
+                    <div class="workbench-section">
+                        <strong>粘贴材料</strong>
+                        <small>其他网站请直接粘贴原文。每份最多 12,000 字，建议每行一件事，保留完整年月日。</small>
+                        <div id="materials"></div>
+                        <button type="button" id="add" class="qa-quiet">＋ 添加另一份来源</button>
+                    </div>
+                    <small>材料只交给当前 QAgent 后端整理，页面不会保存原文，也不会发送给模型或维基百科。只粘贴材料可离线使用。</small>
+                    <button id="submit" class="qa-button" type="submit">整理时间线</button>
+                </form>
+            </section>
+            <section class="workbench-panel" aria-labelledby="results-title">
+                <h2 id="results-title" tabindex="-1">时间线</h2>
+                <div class="qa-card" id="results" aria-live="polite"></div>
+            </section>
+        </div>
+    </main>
+    <script src="js/api.js"></script>
+    <script src="js/shell.js"></script>
+    <script src="js/companion.js"></script>
+    <script src="js/briefing.js"></script>
+</body>
+</html>

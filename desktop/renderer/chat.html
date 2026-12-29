@@ -4,33 +4,42 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>QAgent Pet 轻聊天</title>
+  <link rel="stylesheet" href="../../frontend/css/theme.css">
+  <link rel="stylesheet" href="../../frontend/css/companion.css">
   <link rel="stylesheet" href="chat.css">
 </head>
 <body>
   <main class="chat-shell">
     <header class="chat-header">
-      <div>
-        <span class="kicker">桌宠轻聊天</span>
-        <h1 id="petTitle">QAgent Pet</h1>
+      <div class="chat-companion">
+        <div class="pet-avatar"><img id="chatPetImage" alt="" hidden></div>
+        <div class="companion-label">
+          <span class="kicker">桌宠轻聊</span>
+          <h1 id="petTitle">QAgent Pet</h1>
+        </div>
       </div>
       <div class="header-actions">
-        <button id="dndToggle" type="button">勿扰：关</button>
+        <button id="dndToggle" type="button" aria-label="勿扰" aria-pressed="false">勿扰：关</button>
         <button id="openWeb" type="button">完整面板</button>
       </div>
     </header>
 
-    <section id="messages" class="messages" aria-live="polite"></section>
+    <section id="messages" class="messages" role="log" aria-label="聊天记录" tabindex="0"></section>
 
-    <div id="thinking" class="thinking" hidden>
-      <span></span><span></span><span></span>
+    <div id="thinking" class="thinking" role="status" hidden>
+      <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+      <small>正在回复…</small>
     </div>
 
     <form id="chatForm" class="input-area">
-      <textarea id="messageInput" rows="2" maxlength="2000" placeholder="和桌宠说点什么... Enter 发送，Shift+Enter 换行"></textarea>
+      <textarea id="messageInput" rows="2" maxlength="2000" placeholder="和桌宠说点什么…" aria-label="消息" aria-describedby="composerHint"></textarea>
       <button id="sendBtn" type="submit">发送</button>
+      <small id="composerHint" class="composer-hint"><kbd>Enter</kbd> 发送 · <kbd>Shift+Enter</kbd> 换行</small>
     </form>
   </main>
 
+  <script src="../../frontend/js/companion.js"></script>
+  <script src="../../frontend/js/errands.js"></script>
   <script src="chat.js"></script>
 </body>
 </html>

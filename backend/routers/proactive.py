@@ -98,7 +98,8 @@ async def action(event_id: str, body: ProactiveActionRequest, request: Request):
         if event.get("source_type") == "schedule" and target == "completed":
             await db.execute("UPDATE schedules SET status='completed', is_triggered=1, completed_at_utc=? WHERE schedule_id=? AND session_id IN (SELECT session_id FROM pet_sessions WHERE user_id=?)", (utc_iso(), event.get("source_ref_id"), request.state.user_id))
             await db.commit()
-        elif event.get("source_type") == "concern":
+        # An episode receipt settles one notification, not the ongoing watch.
+        elif event.get("source_type") == "concern" and not (event.get("dedupe_key") or "").startswith("errand:"):
             if target == "completed":
                 await db.execute("UPDATE concern_items SET status='resolved', followup_count=followup_count+1, resolution_summary=?, updated_at_utc=? WHERE concern_id=? AND user_id=?", (body.resolution_summary, utc_iso(), event.get("source_ref_id"), request.state.user_id))
                 await db.commit()

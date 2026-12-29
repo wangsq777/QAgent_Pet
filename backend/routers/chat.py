@@ -13,6 +13,8 @@ from backend.services.pet_reminder_service import generate_share_daily_message, 
 from backend.services.memory_service import memory_service
 from backend.services.weather_service import weather_service
 from backend.services.tool_executor import tool_executor
+from backend.services.leisure_intent import detect_leisure
+from backend.services.errand_intent import detect_errand
 from backend.services.mood_agent import mood_agent
 from backend.services.event_service import event_service
 from backend import prompts
@@ -474,6 +476,30 @@ async def execute_tools_and_build_final_prompt(
     return final_reply, tool_results, EmotionalReply(final_reply, "neutral", "unknown", 1, "none")
 
 
+async def _record_local_turn(db, session: dict, content: str, result: dict) -> ChatResponse:
+    """Keep a local transcript without generating extraction jobs or replayable actions."""
+    now = datetime.now()
+    session_id = session["session_id"]
+    for role, text in (("user", content), ("assistant", result["reply"])):
+        message_id = f"local:{uuid.uuid4()}"
+        await db.execute(
+            "INSERT INTO messages(message_id,session_id,role,content,created_at) VALUES(?,?,?,?,?)",
+            (message_id, session_id, role, text, now),
+        )
+        await db.execute("INSERT INTO memory_message_order(message_id,session_id) VALUES(?,?)",
+                         (message_id, session_id))
+    await db.execute(
+        """UPDATE pet_sessions SET total_chats=total_chats+1, intimacy=MIN(100,intimacy+1),
+                  last_interaction_at=?, updated_at=? WHERE session_id=? AND user_id=?""",
+        (now, now, session_id, session["user_id"]),
+    )
+    row = await (await db.execute("SELECT intimacy,total_chats FROM pet_sessions WHERE session_id=?",
+                                  (session_id,))).fetchone()
+    await db.commit()
+    return ChatResponse(reply=result["reply"], action=result.get("action"), emotion_tag="neutral",
+                        intimacy=row["intimacy"], total_chats=row["total_chats"])
+
+
 @router.post("/{session_id}/chat", response_model=ChatResponse)
 @limiter.limit("20/minute")
 async def chat(request: Request, session_id: str, chat_req: ChatRequest, background_tasks: BackgroundTasks):
@@ -517,6 +543,14 @@ async def chat(request: Request, session_id: str, chat_req: ChatRequest, backgro
                 )
                 session_dict["pet_status"] = "normal"
                 await db.commit()
+
+        # Only the authenticated user's current message can generate a desktop
+        # action. Never process model output, retrieved text or history here.
+        local = await detect_errand(db, session_dict, chat_req.content)
+        if local is None:
+            local = await detect_leisure(db, session_dict, chat_req.content)
+        if local is not None:
+            return await _record_local_turn(db, session_dict, chat_req.content, local)
 
         if pet_type == "cold_cat" and session_dict["total_chats"] > 0:
             import random
@@ -620,7 +654,11 @@ Agent 需要自主从用户消息中识别位置信息：
 
     model_messages = context_builder.messages(full_prompt, prepared_context, sanitized_content)
     raw_reply = await llm_service.chat(model_messages, caller="main_chat", max_tokens=settings.MEMORY_OUTPUT_TOKENS, timeout=90.0)
-    if not raw_reply:
+    needs_setup = not raw_reply and not settings.LLM_API_KEY
+    if needs_setup:
+        raw_reply = ("还没设置模型密钥。开启智能聊天后，消息和相关对话记忆会发给所选模型服务。"
+                     "也可以先跳过，直接说「打开书架」或「我有十分钟」。")
+    elif not raw_reply:
         fallback_replies = {
             "hot_dog": "汪？主人，我突然不知道说什么了...",
             "cold_cat": "......不想说话。",
@@ -721,7 +759,7 @@ Agent 需要自主从用户消息中识别位置信息：
     daily_share = None
 
     import random
-    if random.random() < 0.33 and session_dict.get("pet_status") != "hiding":
+    if not needs_setup and random.random() < 0.33 and session_dict.get("pet_status") != "hiding":
         daily_content = await generate_share_daily_message(pet_type, pet_name, pet_context)
         await memory_service.save_message(session_id, "assistant", daily_content, is_proactive=True)
         daily_share = {"role": "assistant", "content": daily_content}
@@ -756,7 +794,8 @@ Agent 需要自主从用户消息中识别位置信息：
         schedule_extracted=schedule_extracted,
         memory_compressed=memory_compressed,
         daily_share=daily_share,
-        user_profile_updated=user_profile_updated
+        user_profile_updated=user_profile_updated,
+        action={"type": "setup"} if needs_setup else None,
     )
 
 

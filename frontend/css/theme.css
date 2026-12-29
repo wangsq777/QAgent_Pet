@@ -1,0 +1,29 @@
+:root {
+    color-scheme: light;
+    --qa-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    --qa-bg: #f8f5ec;
+    --qa-surface: #fffdf8;
+    --qa-ink: #243e33;
+    --qa-muted: #53675a;
+    --qa-border: #dce3d4;
+    --qa-line: #b8c6b7;
+    --qa-primary: #28543f;
+    --qa-primary-hover: #1d4231;
+    --qa-soft: #e7efdf;
+    --qa-accent: #eddfae;
+    --qa-accent-soft: #f5edd1;
+    --qa-accent-ink: #645322;
+    --qa-danger: #943c36;
+    --qa-danger-soft: #f8eae4;
+    --qa-radius: 16px;
+    --qa-shadow: 0 16px 36px rgb(36 62 51 / 0.09);
+}
+
+:focus-visible {
+    outline: 2px solid var(--qa-primary);
+    outline-offset: 3px;
+}
+
+:where(button, input, select, textarea, progress) {
+    accent-color: var(--qa-primary);
+}

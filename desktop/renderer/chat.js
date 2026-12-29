@@ -6,7 +6,8 @@ const thinking = document.getElementById('thinking');
 const dndToggle = document.getElementById('dndToggle');
 const openWeb = document.getElementById('openWeb');
 const petTitle = document.getElementById('petTitle');
-let proactiveEvent = null;
+const petImage = document.getElementById('chatPetImage');
+let petImageVersion = 0;
 
 const PET_NAMES = {
   hot_dog: 'Hot Dog',
@@ -14,57 +15,74 @@ const PET_NAMES = {
   mouse: '鼠鼠'
 };
 
-function escapeHtml(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+function messageElement(role, content, extraClass = '') {
+  const item = document.createElement('div');
+  item.className = `message ${role} ${extraClass}`.trim();
+  item.textContent = content;
+  return item;
+}
+
+function showChatStatus(title, detail, loading = false) {
+  const status = document.createElement('div');
+  status.className = loading ? 'chat-status' : 'empty-tip';
+  const heading = document.createElement('strong');
+  heading.textContent = title;
+  status.append(heading, detail);
+  messagesEl.replaceChildren(status);
 }
 
 function renderMessages(messages) {
   messagesEl.innerHTML = '';
   if (!messages.length) {
-    messagesEl.innerHTML = '<div class="empty-tip">这里会显示桌宠轻聊天内容。<br>桌面气泡只提示「找你」「想你」等概括，完整内容在这里查看。</div>';
+    showChatStatus('想聊点什么？', '也可以从下方接着读书，或请我去逛逛。');
     return;
   }
 
   const fragment = document.createDocumentFragment();
   messages.slice(-30).forEach((message) => {
-    const item = document.createElement('div');
-    item.className = `message ${message.role === 'user' ? 'user' : 'assistant'}${message.is_proactive ? ' proactive' : ''}`;
-    item.innerHTML = escapeHtml(message.content || '').replace(/\n/g, '<br>');
-    fragment.appendChild(item);
+    const role = message.role === 'user' ? 'user' : 'assistant';
+    fragment.appendChild(messageElement(role, message.content || '', message.is_proactive ? 'proactive' : ''));
   });
   messagesEl.appendChild(fragment);
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
 function appendMessage(role, content, extraClass = '') {
-  const item = document.createElement('div');
-  item.className = `message ${role} ${extraClass}`.trim();
-  item.innerHTML = escapeHtml(content).replace(/\n/g, '<br>');
-  messagesEl.appendChild(item);
+  messagesEl.querySelector('.empty-tip, .chat-status')?.remove();
+  messagesEl.appendChild(messageElement(role, content, extraClass));
   messagesEl.scrollTop = messagesEl.scrollHeight;
 }
 
-async function syncHeader() {
-  const config = await window.desktopAPI.getConfig();
+async function syncHeader(config) {
+  config ||= await window.desktopAPI.getConfig();
   petTitle.textContent = PET_NAMES[config.pet_type] || 'QAgent Pet';
   dndToggle.textContent = config.dnd ? '勿扰：开' : '勿扰：关';
+  dndToggle.setAttribute('aria-pressed', String(Boolean(config.dnd)));
+  const version = ++petImageVersion;
+  try {
+    const path = (await window.desktopAPI.getPetImage()).replace(/\\/g, '/');
+    if (version !== petImageVersion) return;
+    const safePath = encodeURI(path).replace(/#/g, '%23').replace(/\?/g, '%3F');
+    petImage.src = `file://${path.startsWith('/') ? '' : '/'}${safePath}`;
+    petImage.hidden = false;
+  } catch (_) {
+    if (version === petImageVersion) petImage.hidden = true;
+  }
 }
 
+let chatVersion = 0;
 async function loadMessages() {
+  const version = ++chatVersion;
+  showChatStatus('正在连接桌宠…', '', true);
   try {
     await window.desktopAPI.ensureBackend();
     await window.desktopAPI.ensureSession();
     await syncHeader();
     const data = await window.desktopAPI.getMessages();
-    renderMessages(data.messages || []);
+    if (version === chatVersion) renderMessages(data.messages || []);
   } catch (error) {
-    renderMessages([]);
-    appendMessage('assistant', `连接失败：${error.message}`);
+    if (version !== chatVersion) return;
+    appendMessage('assistant', `连接失败：${error.message}`, 'error');
   }
 }
 
@@ -75,15 +93,21 @@ function setLoading(loading) {
 }
 
 async function sendMessage(content) {
+  if (sendBtn.disabled) return;
+  const version = chatVersion;
   appendMessage('user', content);
   setLoading(true);
   try {
-    const result = await window.desktopAPI.chat(content);
+    const { session_id } = await window.desktopAPI.getConfig();
+    if (version !== chatVersion) return;
+    const result = await window.desktopAPI.chat(content, session_id);
+    if (version !== chatVersion || (await window.desktopAPI.getConfig()).session_id !== session_id) return;
     if (result?.reply) appendMessage('assistant', result.reply);
+    QACompanion.render(messagesEl, result?.action);
     if (result?.daily_share?.content) appendMessage('assistant', result.daily_share.content, 'proactive');
     await window.desktopAPI.notifyChatDone();
   } catch (error) {
-    appendMessage('assistant', `发送失败：${error.message}`);
+    if (version === chatVersion) appendMessage('assistant', `发送失败：${error.message}`, 'error');
   } finally {
     setLoading(false);
     input.focus();
@@ -99,24 +123,33 @@ form.addEventListener('submit', (event) => {
 });
 
 input.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter' && !event.shiftKey) {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
     form.requestSubmit();
   }
 });
 
 dndToggle.addEventListener('click', async () => {
-  const config = await window.desktopAPI.getConfig();
-  await window.desktopAPI.setConfig({ dnd: !config.dnd });
-  await syncHeader();
+  dndToggle.disabled = true;
+  try {
+    const config = await window.desktopAPI.getConfig();
+    await syncHeader(await window.desktopAPI.setConfig({ dnd: !config.dnd }));
+  } catch (error) {
+    appendMessage('assistant', `勿扰设置保存失败：${error.message}`, 'error');
+  } finally {
+    dndToggle.disabled = false;
+  }
 });
 
 openWeb.addEventListener('click', () => window.desktopAPI.openWebPanel());
 
 window.desktopAPI.onProactiveEvent(async (event) => {
-  proactiveEvent = event;
   appendMessage('assistant', event.full_message || '我来看看你。', 'proactive');
   try { await window.desktopAPI.proactiveOpened(event.event_id, event.claim_token); } catch (error) {}
+  if (event.message_context?.kind === 'errand') {
+    QACompanion.render(messagesEl, { type:'inbox', id:event.message_context.errand_id });
+    return;
+  }
   const actions = document.createElement('div');
   actions.className = 'proactive-actions';
   [['知道了', 'acknowledge'], ['晚点提醒', 'snooze_10m'], ['完成', 'complete'], ['不再提醒', 'dismiss']].forEach(([label, action]) => {
@@ -125,7 +158,7 @@ window.desktopAPI.onProactiveEvent(async (event) => {
     button.addEventListener('click', async () => {
       button.disabled = true;
       try { await window.desktopAPI.proactiveAction(event.event_id, action, event.claim_token); actions.remove(); }
-      catch (error) { button.disabled = false; appendMessage('assistant', `操作失败：${error.message}`); }
+      catch (error) { button.disabled = false; appendMessage('assistant', `操作失败：${error.message}`, 'error'); }
     });
     actions.appendChild(button);
   });
@@ -159,6 +192,8 @@ window.desktopAPI.onProactiveEvent(async (event) => {
   messagesEl.scrollTop = messagesEl.scrollHeight;
 });
 
+QACompanion.bind(messagesEl, sendMessage);
+window.desktopAPI.onFocusComposer(() => input.focus());
 window.desktopAPI.onConfigUpdated(syncHeader);
 window.desktopAPI.onPetRefresh(loadMessages);
 

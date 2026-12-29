@@ -8,11 +8,11 @@
     <link rel="stylesheet" href="css/styles.css?v=6">
 </head>
 <body>
-    <div class="container page-shell">
+    <main class="container page-shell">
         <header class="welcome-header">
             <div class="welcome-text">
-                <h1>QAgent Pet 宠物广场</h1>
-                <p>选择一只长期陪伴你的桌面电子宠物，让它记住你、陪你聊天，也陪你学习。</p>
+                <h1>宠物广场</h1>
+                <p>选择一只桌宠，或创建属于你的伙伴。</p>
             </div>
         </header>
 
@@ -21,9 +21,8 @@
                 <img src="images/custom_pet.svg" alt="">
             </div>
             <div>
-                <span class="create-pet-label">宠物工坊</span>
-                <h2 id="create-pet-title">做一只真正属于你的伙伴</h2>
-                <p>选择物种、性格、口头禅和习惯，它会带着这些设定进入长期陪伴。</p>
+                <h2 id="create-pet-title">创建专属宠物</h2>
+                <p>为它选一个形象，设定性格、口头禅和习惯。</p>
             </div>
             <button class="create-custom-btn" onclick="goToCustomPet()">创建宠物</button>
         </section>
@@ -74,10 +73,7 @@
             <!-- 自定义宠物将动态插入到这里 -->
         </div>
 
-        <div class="footer">
-            <p>QAgent Pet · 你的桌面电子宠物伙伴</p>
-        </div>
-    </div>
+    </main>
 
     <div id="loading" class="loading-overlay" style="display: none;">
         <div class="loading-spinner"></div>

@@ -1,28 +1,28 @@
 :root {
-    --bg-page: #fef6ee;
-    --bg-card: #ffffff;
-    --bg-card-alt: #fff8f0;
-    --bg-input: #fff9f2;
-    --bg-overlay: rgba(50, 38, 28, 0.35);
-    --pet-accent: #ee6c4d;
-    --pet-accent-soft: rgba(238, 108, 77, 0.16);
-    --line-soft: rgba(60, 45, 30, 0.10);
-    --line-strong: rgba(60, 45, 30, 0.18);
-    --text-primary: #3a2e24;
-    --text-secondary: #7a6b5d;
-    --text-muted: #a89888;
-    --accent-coral: #ee6c4d;
-    --accent-coral-dark: #d4553b;
-    --accent-teal: #2a9d8f;
-    --accent-teal-soft: rgba(42, 157, 143, 0.12);
+    --bg-page: var(--qa-bg);
+    --bg-card: var(--qa-surface);
+    --bg-card-alt: var(--qa-soft);
+    --bg-input: var(--qa-bg);
+    --bg-overlay: rgb(28 48 38 / 0.46);
+    --pet-accent: var(--qa-primary);
+    --pet-accent-soft: var(--qa-soft);
+    --line-soft: var(--qa-border);
+    --line-strong: var(--qa-line);
+    --text-primary: var(--qa-ink);
+    --text-secondary: var(--qa-muted);
+    --text-muted: var(--qa-muted);
+    --accent-coral: var(--qa-primary);
+    --accent-coral-dark: var(--qa-primary-hover);
+    --accent-teal: #4c7558;
+    --accent-teal-soft: var(--qa-soft);
     --accent-berry: #b56576;
     --accent-gold: #d7a83d;
     --success: #4d8c57;
-    --danger: #c95b4c;
-    --text-on-coral: #fffaf2;
-    --shadow-card: 0 8px 30px rgba(80, 55, 30, 0.08);
-    --shadow-btn: 0 6px 18px rgba(238, 108, 77, 0.22);
-    --shadow-float: 0 12px 36px rgba(80, 55, 30, 0.12);
+    --danger: var(--qa-danger);
+    --text-on-coral: var(--qa-surface);
+    --shadow-card: 0 8px 30px rgba(40, 84, 63, 0.08);
+    --shadow-btn: 0 6px 18px rgba(40, 84, 63, 0.22);
+    --shadow-float: 0 12px 36px rgba(40, 84, 63, 0.12);
     --radius-xl: 28px;
     --radius-lg: 24px;
     --radius-md: 20px;
@@ -44,7 +44,7 @@ body {
 body {
     overflow: hidden;
     color: var(--text-primary);
-    font-family: "Avenir Next", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family: var(--qa-font);
     background: var(--bg-page);
 }
 
@@ -57,7 +57,7 @@ body {
 }
 
 body.app-shell-enabled .learn-container {
-    height: calc(100vh - var(--app-topbar-height, 0px));
+    height: calc(100dvh - var(--app-topbar-height, 0px) - var(--app-bottom-height, 0px));
 }
 
 /* ── 顶部栏 ── */
@@ -481,7 +481,7 @@ body.app-shell-enabled .learn-container {
 }
 
 .chapter-pet-comment .comment-label {
-    color: #17695f;
+    color: var(--qa-primary-hover);
     margin-bottom: 6px;
 }
 
@@ -528,7 +528,7 @@ body.app-shell-enabled .learn-container {
 
 .qa-item .qa-tag.pet {
     background: var(--accent-teal-soft);
-    color: #17695f;
+    color: var(--qa-primary-hover);
 }
 
 .qa-item .qa-answer {

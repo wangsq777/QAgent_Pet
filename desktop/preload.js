@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desktopAPI', {
+  errand: (operation, input) => ipcRenderer.invoke('api:errand', operation, input),
+  openSource: (url) => ipcRenderer.invoke('app:open-source', url),
+  leisureTimer: (minutes) => ipcRenderer.invoke('app:leisure-timer', minutes),
+  onLeisureTimer: (callback) => ipcRenderer.on('leisure-timer', (_event, state) => callback(state)),
   getConfig: () => ipcRenderer.invoke('app:get-config'),
   getRuntimeInfo: () => ipcRenderer.invoke('app:get-runtime-info'),
   setConfig: (partial) => ipcRenderer.invoke('app:set-config', partial),
@@ -19,7 +23,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
 
   getMessages: () => ipcRenderer.invoke('api:get-messages'),
   getPetStatus: () => ipcRenderer.invoke('api:get-pet-status'),
-  chat: (content) => ipcRenderer.invoke('api:chat', content),
+  chat: (content, session) => ipcRenderer.invoke('api:chat', content, session),
   shareDaily: () => ipcRenderer.invoke('api:share-daily'),
   simulateTime: (mode) => ipcRenderer.invoke('api:simulate-time', mode),
   proactiveDelivered: (eventId, claimToken) => ipcRenderer.invoke('api:proactive-delivered', eventId, claimToken),
@@ -28,6 +32,12 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   outfitAdvice: (city) => ipcRenderer.invoke('api:outfit-advice', city || ''),
 
   // 摸鱼·小说阅读
+  onErrandState: (callback) => ipcRenderer.on('errand-state', (_event, state) => callback(state)),
+  openPlanner: () => ipcRenderer.invoke('app:open-planner'),
+  openBriefing: () => ipcRenderer.invoke('app:open-briefing'),
+  openStory: () => ipcRenderer.invoke('app:open-story'),
+  onFocusComposer: (callback) => ipcRenderer.on('focus-composer', () => callback()),
+  openFeedChannel: (channel) => ipcRenderer.invoke('app:open-feed-channel', channel),
   openNovel: () => ipcRenderer.invoke('app:open-novel'),
   openNovelBook: (bookId) => ipcRenderer.invoke('app:open-novel-book', bookId),
   hideNovel: () => ipcRenderer.invoke('app:hide-novel'),
@@ -36,6 +46,7 @@ contextBridge.exposeInMainWorld('desktopAPI', {
   listMyNovels: () => ipcRenderer.invoke('api:novel-mine'),
   listNovelChapters: (bookId) => ipcRenderer.invoke('api:novel-chapters', bookId),
   getNovelChapter: (bookId, chapterId) => ipcRenderer.invoke('api:novel-chapter', bookId, chapterId),
+  getNovelRecap: (bookId) => ipcRenderer.invoke('api:novel-recap', bookId),
   getNovelProgress: (bookId) => ipcRenderer.invoke('api:novel-progress-get', bookId),
   saveNovelProgress: (bookId, body) => ipcRenderer.invoke('api:novel-progress-save', bookId, body),
   openNovelSession: (bookId) => ipcRenderer.invoke('api:novel-session-open', bookId),

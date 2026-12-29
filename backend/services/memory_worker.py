@@ -15,9 +15,14 @@ logger = get_logger(__name__)
 class MemoryWorker:
     def __init__(self):
         self.task = None
-        self.wakeup = asyncio.Event()
+        # On Python 3.9 creating an Event at import time allocates a loop
+        # unrelated to the FastAPI lifespan. The durable queue needs no signal
+        # until the worker has started.
+        self.wakeup = None
 
     async def start(self):
+        if self.task and not self.task.done():
+            return
         self.wakeup = asyncio.Event()
         self.task = asyncio.create_task(self.run())
 
@@ -28,10 +33,12 @@ class MemoryWorker:
                 await self.task
             except asyncio.CancelledError:
                 pass
-            self.task = None
+            finally:
+                self.task = self.wakeup = None
 
     def notify(self):
-        self.wakeup.set()
+        if self.wakeup is not None:
+            self.wakeup.set()
 
     async def claim(self):
         stamp = now()

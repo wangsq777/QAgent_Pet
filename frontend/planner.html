@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>生活计划 · QAgent</title>
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/companion.css">
+    <link rel="stylesheet" href="css/workbench.css">
+</head>
+<body>
+    <main class="workbench planner">
+        <header class="workbench-heading">
+            <h1>生活计划</h1>
+            <p>替生日和周末挑几个不超预算、来得及准备的点子。</p>
+        </header>
+        <div class="workbench-layout">
+            <section class="workbench-panel" aria-labelledby="conditions-title">
+                <h2 id="conditions-title">你的条件</h2>
+                <form class="qa-card" id="plan">
+                    <label class="field">想做什么<select id="kind"><option value="gift">选一份生日礼物</option><option value="outing">安排周末出游</option></select></label>
+                    <div class="field-pair">
+                        <label class="field">日期<input type="date" required id="day"></label>
+                        <label class="field">总预算（元）<input type="number" min="0" max="999999" required id="budget" value="100"></label>
+                    </div>
+                    <label class="field">喜欢的事<select id="interest"><option value="any">不限</option><option value="photo">摄影</option><option value="books">阅读</option><option value="food">美食</option><option value="walk">散步</option></select></label>
+                    <div id="weather" hidden>
+                        <label class="qa-check"><input id="allow" type="checkbox">查询当天预报，天气不合适时只看室内活动</label>
+                        <input id="city" placeholder="城市名" aria-label="城市名" maxlength="40" disabled>
+                        <small>勾选后点击生成，仅将城市名、对应坐标和日期发给 Open-Meteo。可查询未来两周的预报。</small>
+                    </div>
+                    <button class="qa-button" id="plan-submit" type="submit">生成候选方案</button>
+                </form>
+            </section>
+            <section class="workbench-panel" aria-labelledby="ideas-title">
+                <h2 id="ideas-title" tabindex="-1">备选方案</h2>
+                <div id="ideas" class="qa-card" aria-live="polite"></div>
+            </section>
+        </div>
+    </main>
+    <script src="js/api.js"></script><script src="js/shell.js"></script>
+    <script src="js/companion.js"></script><script src="js/planner.js"></script>
+</body>
+</html>

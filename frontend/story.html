@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>潮汐邮局 · QAgent</title>
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/story.css">
+</head>
+<body>
+    <main class="story">
+        <nav class="story-nav" aria-label="故事导航">
+            <a href="want.html?tab=leisure">← 休闲</a>
+            <span>本地自动存档</span>
+        </nav>
+        <header class="coast">
+            <div>
+                <h1>潮汐邮局</h1>
+                <p>每隔十年，海上会来一班收不到回信的邮船。</p>
+            </div>
+            <svg viewBox="0 0 420 150" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+                <circle cx="276" cy="74" r="53" fill="var(--qa-accent)"/>
+                <path fill="#477767" d="M0 114Q35 99 88 105T242 101T420 92V150H0Z"/>
+                <path fill="var(--qa-primary-hover)" d="M114 151Q129 134 150 134L169 121L182 122L196 114L223 118L258 135L290 139L307 151Z"/>
+                <path fill="#f9edcf" d="M190 117L197 54H211L218 117Z"/>
+                <path fill="#cd6454" d="M194 79L195 68L213 64L214 75ZM191 103L192 92L215 88L216 99Z"/>
+                <path fill="var(--qa-primary-hover)" d="M193 55V50H215V55ZM193 40L204 31L215 40ZM201 117V109Q204 104 207 109V117Z"/>
+                <path fill="#ffe28f" d="M197 41H211V50H197Z"/>
+                <path fill="#ffe28f" opacity=".18" d="M196 41L13 7L12 76L196 50Z"/>
+                <g fill="none" stroke="#b6ddd0" stroke-width="1.5" stroke-linecap="round">
+                    <path d="M59 121H110M98 127H132M230 113H319M256 119H294M301 132H330M365 121H415"/>
+                    <path d="M284 35Q290 29 298 35Q302 26 310 27M330 47Q335 44 340 48Q344 43 350 44" stroke="var(--qa-primary-hover)"/>
+                </g>
+                <path fill="#fff1cf" d="M325 115H376L363 126H340ZM337 113L352 92V113ZM355 100L369 113H355Z"/>
+            </svg>
+        </header>
+        <div id="error" role="alert" hidden>
+            <span id="message"></span><button id="reload" type="button">重新载入</button>
+        </div>
+        <div class="spread">
+            <article aria-labelledby="scene-title">
+                <div id="chapter"></div>
+                <h2 id="scene-title" tabindex="-1">正在打开邮局…</h2>
+                <div id="prose"></div>
+                <div id="actions"></div>
+                <p id="saved" role="status"></p>
+                <details id="past" hidden>
+                    <summary>回看选择</summary>
+                    <p>从任一步另开分支，原来的故事仍会保留。</p>
+                    <ol id="history"></ol>
+                </details>
+            </article>
+            <aside aria-labelledby="archive-title">
+                <div class="archive-heading">
+                    <h2 id="archive-title">我的存档</h2>
+                    <button id="new" type="button" disabled>＋ 新故事</button>
+                </div>
+                <div id="archive"></div>
+            </aside>
+        </div>
+    </main>
+    <script src="js/api.js"></script>
+    <script src="js/shell.js"></script>
+    <script src="js/story.js"></script>
+</body>
+</html>

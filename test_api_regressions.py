@@ -11,7 +11,7 @@ import httpx
 from backend import database
 from backend.config import settings
 from backend.services.proactive_service import claim_event
-from main import app
+from main import app, origins
 
 
 class ApiRegressionTests(unittest.IsolatedAsyncioTestCase):
@@ -37,6 +37,21 @@ class ApiRegressionTests(unittest.IsolatedAsyncioTestCase):
         )
         self.addAsyncCleanup(self.client.aclose)
         self.base = f"/api/sessions/{self.sid}/schedules"
+
+    async def test_local_panel_preflight_does_not_require_bearer_but_reads_do(self):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://127.0.0.1") as client:
+            path = "/api/leisure/recent-reading"
+            origin = "null" if "null" in origins else origins[0]
+            headers = {"Origin": origin, "Access-Control-Request-Method": "GET",
+                       "Access-Control-Request-Headers": "authorization,x-user-id"}
+            with patch.object(settings, "API_KEY", "local-panel-test"):
+                response = await client.options(path, headers=headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers["access-control-allow-origin"], origin)
+                self.assertEqual((await client.get(path, headers={"Origin": "null"})).status_code, 401)
+                headers["Origin"] = "https://outside.invalid"
+                self.assertEqual((await client.options(path, headers=headers)).status_code, 400)
 
     async def create_schedule(self):
         response = await self.client.post(self.base, json={

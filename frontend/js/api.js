@@ -26,6 +26,25 @@ function buildHeaders(extra = {}) {
 }
 
 const API = {
+    async getAccountProfile() {
+        const response = await fetch(`${API_BASE}/users/me`, { headers: buildHeaders(), cache: 'no-store' });
+        if (!response.ok) throw new Error('暂时无法读取个人资料，请刷新后重试。');
+        return response.json();
+    },
+
+    async updateAccountProfile(changes) {
+        const response = await fetch(`${API_BASE}/users/me`, {
+            method: 'PATCH',
+            headers: buildHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(changes)
+        });
+        if (!response.ok) {
+            const error = await response.json().catch(() => ({}));
+            throw new Error(typeof error.detail === 'string' ? error.detail : '个人资料保存失败，请重试。');
+        }
+        return response.json();
+    },
+
     async createSession(userId, petType, customPetId = null) {
         const body = {
             user_id: userId,
@@ -260,6 +279,12 @@ const API = {
         return await response.json();
     },
 
+    async getNovelRecap(bookId) {
+        const response = await fetch(`${API_BASE}/leisure/novels/${encodeURIComponent(bookId)}/recap`, { headers: buildHeaders() });
+        if (!response.ok) throw new Error('暂时无法读取前情，请确认这本书仍在书架上。');
+        return await response.json();
+    },
+
     async getNovelProgress(bookId) {
         const response = await fetch(`${API_BASE}/leisure/novels/${encodeURIComponent(bookId)}/progress`, { headers: buildHeaders() });
         if (!response.ok) throw new Error('获取阅读进度失败');
@@ -269,6 +294,7 @@ const API = {
     async saveNovelProgress(bookId, progress) {
         const response = await fetch(`${API_BASE}/leisure/novels/${encodeURIComponent(bookId)}/progress`, {
             method: 'PUT',
+            keepalive: true,
             headers: buildHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(progress)
         });

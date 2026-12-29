@@ -10,12 +10,11 @@
     const DEFAULT_READER_SETTINGS = { fontSize: '18', lineHeight: '1.85', theme: 'paper' };
     const state = {
         petId: 'hot_dog',
-        pet: PETS.hot_dog,
         books: [],
-        libraryStatus: '正在加载…',
+        libraryStatus: '正在加载书架…',
+        libraryFailed: false,
         progressByBook: new Map(),
-        chapters: [],
-        chapterIndex: 0,
+        opening: 0,
         book: null,
         query: '',
         leisureSession: null,
@@ -23,6 +22,13 @@
         embeddedBrowserView: null,
         readerSettings: loadReaderSettings()
     };
+
+    const reader = NovelReader.create(API, (bookId, progress) => {
+        const current = state.progressByBook.get(bookId);
+        if (!current || Date.parse(progress.last_read_at_utc) >= Date.parse(current.last_read_at_utc)) {
+            state.progressByBook.set(bookId, progress);
+        }
+    });
 
     function loadReaderSettings() {
         try {
@@ -38,10 +44,10 @@
     }
 
     function applyReaderSettings() {
-        const reader = document.getElementById('novel-reader');
-        reader.dataset.theme = state.readerSettings.theme;
-        reader.style.setProperty('--reader-font-size', `${state.readerSettings.fontSize}px`);
-        reader.style.setProperty('--reader-line-height', state.readerSettings.lineHeight);
+        const panel = document.getElementById('novel-reader');
+        panel.dataset.theme = state.readerSettings.theme;
+        panel.style.setProperty('--reader-font-size', `${state.readerSettings.fontSize}px`);
+        panel.style.setProperty('--reader-line-height', state.readerSettings.lineHeight);
         document.getElementById('font-size-select').value = state.readerSettings.fontSize;
         document.getElementById('line-height-select').value = state.readerSettings.lineHeight;
         document.querySelectorAll('[data-reader-theme]').forEach(button => {
@@ -49,6 +55,7 @@
             button.classList.toggle('active', active);
             button.setAttribute('aria-pressed', String(active));
         });
+        reader.align();
         localStorage.setItem(READER_SETTINGS_KEY, JSON.stringify(state.readerSettings));
     }
 
@@ -65,11 +72,14 @@
 
     function setPet(pet) {
         state.petId = pet.id;
-        state.pet = pet;
         document.getElementById('want-pet-name').textContent = pet.name;
         document.getElementById('want-pet-avatar').src = pet.image;
         document.getElementById('learn-pet-image').src = pet.image;
-        document.querySelectorAll('.pet-option').forEach(button => button.classList.toggle('active', button.dataset.petId === pet.id));
+        document.querySelectorAll('.pet-option').forEach(button => {
+            const active = button.dataset.petId === pet.id;
+            button.classList.toggle('active', active);
+            button.setAttribute('aria-pressed', String(active));
+        });
     }
 
     function renderPetOptions() {
@@ -93,23 +103,26 @@
         setPet(selected);
     }
 
-    function selectTab(name, updateUrl = true) {
-        const selected = name === 'leisure' ? 'leisure' : 'learn';
-        if (selected !== 'leisure') closeEmbeddedBrowser();
+    function selectTab(name, fromUser = false) {
+        const selected = name === 'learn' ? 'learn' : 'leisure';
+        if (selected === 'learn') {
+            reader.flush();
+            closeEmbeddedBrowser();
+        } else if (state.book) reader.refresh();
+
         document.querySelectorAll('.want-tab').forEach(button => {
             const active = button.dataset.tab === selected;
             button.classList.toggle('active', active);
             button.setAttribute('aria-selected', String(active));
+            button.tabIndex = active ? 0 : -1;
         });
         document.getElementById('learn-panel').hidden = selected !== 'learn';
         document.getElementById('leisure-panel').hidden = selected !== 'leisure';
-        document.body.classList.toggle('leisure-mode', selected === 'leisure');
-        document.title = selected === 'leisure' ? 'Codex - 项目资料' : '你想要的 - QAgent Pet';
-        if (updateUrl) history.replaceState(null, '', `want.html?ui=4&tab=${selected}`);
-    }
-
-    function requestId() {
-        return window.crypto?.randomUUID?.() || `progress-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        document.title = selected === 'learn' ? '陪我学 · QAgent' : '休闲 · QAgent';
+        const currentUrl = new URL(location.href);
+        currentUrl.searchParams.set('tab', selected);
+        if (fromUser && selected === 'learn') currentUrl.searchParams.delete('book_id');
+        history.replaceState(null, '', currentUrl);
     }
 
     // 串门入口与聊天页顶栏按钮共用同一套前置条件:至少创建过一只自定义宠物。
@@ -128,7 +141,6 @@
                 window.location.href = 'chat.html?ui=4&visit=open';
             });
         } else {
-            card.classList.add('disabled');
             document.getElementById('visit-entry-desc').textContent = '先在广场创建一只自定义宠物，就能邀请它来串门';
             card.addEventListener('click', () => {
                 window.location.href = 'index.html?ui=4';
@@ -152,10 +164,12 @@
                 }
             }));
             state.libraryStatus = '';
+            state.libraryFailed = false;
             state.progressByBook = new Map(progressEntries);
             renderLibrary();
         } catch (error) {
-            state.libraryStatus = error.message || '资料加载失败';
+            state.libraryStatus = error.message || '书架加载失败';
+            state.libraryFailed = true;
             renderLibrary();
         }
     }
@@ -166,44 +180,71 @@
         return element.innerHTML;
     }
 
-    function progressPercent(progress) {
-        const value = Number(progress?.percent || 0);
-        return Math.max(0, Math.min(100, Math.round(value * 100)));
+    function feedback(message = '', failed = false, id = 'leisure-feedback') {
+        const element = document.getElementById(id);
+        element.hidden = !message;
+        element.classList.toggle('failed', failed);
+        element.textContent = message;
     }
 
-    const narrowWorkspace = window.matchMedia('(max-width: 760px)');
-
-    function setSidebar(open) {
-        document.getElementById('workspace-sidebar').hidden = !open;
-        document.getElementById('leisure-panel').classList.toggle('sidebar-closed', !open);
-        document.getElementById('sidebar-toggle').setAttribute('aria-expanded', String(open));
+    function setReading(reading) {
+        document.getElementById('leisure-library').hidden = reading;
+        document.getElementById('leisure-actions').hidden = reading;
+        document.getElementById('novel-reader').hidden = !reading;
+        if (reading) hideVideoInput();
     }
 
-    function setWorkspaceView(home, title) {
-        document.getElementById('workspace-welcome').hidden = !home;
-        document.getElementById('workspace-shortcuts').hidden = !home;
-        document.getElementById('workspace-messages').hidden = home;
-        document.getElementById('workspace-title').textContent = title;
-        document.getElementById(home ? 'workspace-home' : 'workspace-library').setAttribute('aria-current', 'page');
-        document.getElementById(home ? 'workspace-library' : 'workspace-home').removeAttribute('aria-current');
-        if (narrowWorkspace.matches) setSidebar(false);
+    function hideVideoInput() {
+        document.getElementById('bili-video-bar').hidden = true;
+        document.getElementById('play-bili-video-btn').setAttribute('aria-expanded', 'false');
+    }
+
+    function showEmpty(list, message, actionLabel, action) {
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        const copy = document.createElement('p');
+        copy.textContent = message;
+        empty.append(copy);
+        if (actionLabel) {
+            const button = document.createElement('button');
+            button.className = 'ghost-command';
+            button.type = 'button';
+            button.textContent = actionLabel;
+            button.addEventListener('click', action);
+            empty.append(button);
+        }
+        list.append(empty);
+    }
+
+    function resetSearch() {
+        state.query = '';
+        document.getElementById('workspace-query').value = '';
+        document.getElementById('clear-book-search').hidden = true;
+        renderLibrary();
     }
 
     function renderLibrary() {
         const list = document.getElementById('book-list');
         const status = document.getElementById('leisure-status');
-        list.innerHTML = '';
         const recent = document.getElementById('recent-book-list');
+        list.replaceChildren();
         recent.replaceChildren();
-        const recentHeading = document.getElementById('recent-heading');
-        recentHeading.hidden = true;
+        const recentSection = document.getElementById('recent-books');
+        recentSection.hidden = true;
         if (state.libraryStatus) {
             status.textContent = state.libraryStatus;
+            if (state.libraryFailed) showEmpty(list, '暂时无法读取书架。', '重新加载', async () => {
+                state.libraryStatus = '正在加载书架…';
+                state.libraryFailed = false;
+                renderLibrary();
+                await loadLibrary();
+                document.getElementById('bookshelf-heading').focus();
+            });
             return;
         }
         if (!state.books.length) {
-            list.innerHTML = '<div class="empty-state">用输入框左下角的 ＋ 导入第一份资料</div>';
-            status.textContent = '暂无资料';
+            showEmpty(list, '还没有书籍。导入 TXT、EPUB 或 DOCX 后可以在这里续读。');
+            status.textContent = '空书架';
             return;
         }
         const sortedBooks = [...state.books].sort((first, second) => {
@@ -211,20 +252,33 @@
             const secondTime = Date.parse(state.progressByBook.get(second.book_id)?.last_read_at_utc || '') || 0;
             return secondTime - firstTime || String(first.title).localeCompare(String(second.title), 'zh-CN');
         });
-        sortedBooks.filter(book => state.progressByBook.get(book.book_id)?.last_read_at_utc).slice(0, 6).forEach(book => {
+        const started = sortedBooks.filter(book => state.progressByBook.get(book.book_id)?.last_read_at_utc);
+        for (const book of started.slice(0, 4)) {
+            const progress = state.progressByBook.get(book.book_id);
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = book.title;
-            button.title = book.title;
+            const title = document.createElement('strong');
+            title.textContent = book.title;
+            const label = document.createElement('small');
+            label.textContent = readingStatus(progress);
+            button.append(title, label);
             button.addEventListener('click', () => openBook(book));
-            recent.appendChild(button);
-        });
-        recentHeading.hidden = !recent.childElementCount;
-        const matches = sortedBooks.filter(book => `${book.title} ${book.author || ''} ${book.description || ''}`.toLowerCase().includes(state.query.toLowerCase()));
+            recent.append(button);
+        }
+        recentSection.hidden = !started.length || Boolean(state.query);
+        const query = state.query.toLowerCase();
+        const matches = sortedBooks.filter(book => `${book.title} ${book.author || ''} ${book.description || ''}`.toLowerCase().includes(query));
         matches.forEach(renderBook);
-        if (!matches.length) list.innerHTML = '<div class="empty-state">没有找到匹配的资料</div>';
-        const readingCount = sortedBooks.filter(book => progressPercent(state.progressByBook.get(book.book_id)) > 0).length;
-        status.textContent = state.query ? `${matches.length} 条匹配结果` : readingCount ? `${sortedBooks.length} 份资料 · ${readingCount} 份有进度` : `${sortedBooks.length} 份资料`;
+        if (!matches.length) showEmpty(list, '没有匹配的书籍。试试缩短书名或换个关键词。');
+        status.textContent = state.query ? `${matches.length} 本匹配书籍` : `${sortedBooks.length} 本书籍`;
+    }
+
+    function readingStatus(progress) {
+        const percent = NovelReader.displayPercent(progress);
+        if (percent >= 100) return '已读完';
+        if (!progress) return '还没开始';
+        if (progress.position >= 0) return `第 ${progress.position + 1} 段 · ${percent}%`;
+        return percent > 0 ? `已读 ${percent}%` : '阅读中';
     }
 
     function canDesktopRead() {
@@ -241,16 +295,6 @@
         state.embeddedBrowserView = null;
     }
 
-    function appendUserTurn(text) {
-        const turn = document.createElement('article');
-        turn.className = 'workspace-message workspace-user';
-        const bubble = document.createElement('div');
-        bubble.className = 'workspace-bubble';
-        bubble.textContent = text;
-        turn.appendChild(bubble);
-        document.getElementById('workspace-messages').insertBefore(turn, document.getElementById('novel-reader'));
-    }
-
     function showEmbeddedBrowser(target) {
         // Electron 的 webview guest 销毁是异步的。切换链接时复用现有 guest，
         // 避免旧 guest 的原生表面还未销毁就与新 guest 重叠，造成 Codex 页面空白遮挡。
@@ -265,10 +309,7 @@
         }
 
         const card = document.createElement('article');
-        card.className = 'workspace-message workspace-assistant embedded-browser-message';
-
-        const response = document.createElement('div');
-        response.className = 'workspace-response';
+        card.className = 'embedded-browser-message';
 
         const browser = document.createElement('div');
         browser.className = 'embedded-browser';
@@ -278,6 +319,7 @@
         title.textContent = target.name || '网页';
         const status = document.createElement('span');
         status.className = 'embedded-browser-status';
+        status.setAttribute('role', 'status');
         status.textContent = '正在加载…';
         const controls = document.createElement('div');
         controls.className = 'embedded-browser-controls';
@@ -296,6 +338,7 @@
         const close = makeButton('×', '关闭网页');
         controls.append(back, forward, reload, close);
         toolbar.append(title, status, controls);
+        title.tabIndex = -1;
 
         const view = document.createElement('webview');
         view.className = 'embedded-browser-view';
@@ -318,12 +361,11 @@
         reload.addEventListener('click', () => view.reload());
         close.addEventListener('click', () => {
             closeEmbeddedBrowser();
-            document.getElementById('workspace-title').textContent = '项目资料';
             document.getElementById('feed-channel-select').focus();
         });
         view.addEventListener('did-start-loading', () => { status.textContent = '正在加载…'; });
         view.addEventListener('dom-ready', () => { status.textContent = '已就绪'; updateNavButtons(); });
-        view.addEventListener('did-stop-loading', () => { status.textContent = '已就绪'; updateNavButtons(); });
+        view.addEventListener('did-stop-loading', updateNavButtons);
         view.addEventListener('did-navigate', updateNavButtons);
         view.addEventListener('did-navigate-in-page', updateNavButtons);
         view.addEventListener('did-fail-load', event => {
@@ -336,49 +378,46 @@
         viewWrap.appendChild(view);
 
         browser.append(toolbar, viewWrap);
-        response.appendChild(browser);
-        card.appendChild(response);
-        document.getElementById('workspace-messages').insertBefore(card, document.getElementById('novel-reader'));
+        card.appendChild(browser);
+        document.getElementById('leisure-browser').appendChild(card);
         state.embeddedBrowserCard = card;
         state.embeddedBrowserView = view;
         card.scrollIntoView({ block: 'start' });
+        title.focus({ preventScroll: true });
     }
 
-    async function openEmbeddedFeed(request, prompt) {
-        if (!canDesktopFeed()) return;
+    async function openEmbeddedFeed(request) {
         const result = await window.desktopAPI.resolveEmbeddedFeedTarget(request);
-        if (!result || !result.ok) {
-            const status = document.getElementById('leisure-status');
-            if (status) status.textContent = result?.error || '网页打开失败';
-            return result;
-        }
+        if (!result?.ok) throw new Error(result?.error || '网页打开失败，请重试。');
         if (state.leisureSession) await closeReader();
-        document.getElementById('workspace-title').textContent = result.name || '摸鱼网页';
-        appendUserTurn(prompt || `打开${result.name || '网页'}`);
+        if (document.getElementById('leisure-panel').hidden) return;
         showEmbeddedBrowser(result);
-        return result;
+        feedback();
     }
 
-    function readOnDesktop(book) {
-        if (!canDesktopRead()) return;
-        window.desktopAPI.openNovelBook(book.book_id).catch(() => {});
-        const status = document.getElementById('leisure-status');
-        if (status) status.textContent = `《${book.title}》已在桌面阅读窗打开`;
+    async function readOnDesktop(book) {
+        const active = state.book ? 'reader-feedback' : 'leisure-feedback';
+        try {
+            await reader.flush();
+            await window.desktopAPI.openNovelBook(book.book_id);
+            feedback(`《${book.title}》已在桌面阅读窗打开`, false, active);
+        } catch (error) {
+            feedback(error.message || '未能打开桌面阅读窗', true, active);
+        }
     }
 
     function renderBook(book) {
         const progress = state.progressByBook.get(book.book_id);
-        const percent = progressPercent(progress);
-        const progressText = percent >= 100 ? '已读完' : percent > 0 ? `已读 ${percent}%` : '还没开始';
+        const progressText = readingStatus(progress);
         const isImported = book.content_source === 'user';
         const desktopBtn = canDesktopRead() ? '<button type="button" data-desktop>桌面阅读</button>' : '';
         const item = document.createElement('article');
         item.className = 'book-item';
         item.innerHTML = `<button class="book-open" type="button" data-read>
-            <svg class="work-icon" aria-hidden="true"><use href="#wi-file"></use></svg>
+            <span class="book-cover" aria-hidden="true">阅</span>
             <span><strong>${escapeHtml(book.title)}</strong>${book.description ? `<span class="book-description">${escapeHtml(book.description)}</span>` : ''}<small>${escapeHtml(book.author || '本地资料')} · ${progressText}</small></span>
         </button><div class="book-actions">${desktopBtn}${isImported ? '<button type="button" class="danger-command" data-delete>删除</button>' : ''}</div>`;
-        item.querySelector('[data-read]').title = book.description || book.title;
+        item.querySelector('[data-read]').dataset.bookId = book.book_id;
         item.querySelector('[data-read]').addEventListener('click', () => openBook(book));
         const desktopReadBtn = item.querySelector('[data-desktop]');
         if (desktopReadBtn) {
@@ -397,8 +436,10 @@
                     state.books = state.books.filter(b => b.book_id !== book.book_id);
                     state.progressByBook.delete(book.book_id);
                     renderLibrary();
+                    document.getElementById('bookshelf-heading').focus();
+                    feedback(`已删除《${book.title}》`);
                 } catch (error) {
-                    alert(error.message || '删除失败');
+                    feedback(error.message || '删除失败', true);
                 }
             });
         }
@@ -406,246 +447,196 @@
     }
 
     async function openBook(book) {
-        const status = document.getElementById('leisure-status');
-        setWorkspaceView(false, '项目资料');
-        status.textContent = '正在打开…';
+        const opening = ++state.opening;
+        const openedAt = Date.now();
         try {
             closeEmbeddedBrowser();
-            if (state.leisureSession) await closeReader();
+            if (state.leisureSession) await closeReader(false);
+            if (opening !== state.opening) return;
+            feedback(`正在打开《${book.title}》…`);
             const [chapters, progress, session] = await Promise.all([
                 API.listNovelChapters(book.book_id),
                 API.getNovelProgress(book.book_id),
                 API.openLeisureSession('builtin.novel', book.book_id)
             ]);
+            if (opening !== state.opening) {
+                if (session?.session_id) await API.closeLeisureSession(session.session_id);
+                return;
+            }
             state.book = book;
-            state.chapters = chapters.chapters || [];
             state.leisureSession = session;
-            const savedChapter = progress.progress?.last_chapter_id;
-            const savedIndex = state.chapters.findIndex(chapter => chapter.chapter_id === savedChapter);
-            state.chapterIndex = savedIndex >= 0 ? savedIndex : 0;
-            populateChapterSelect();
-            document.getElementById('workspace-title').textContent = book.title;
-            appendUserTurn(`打开《${book.title}》`);
-            document.getElementById('novel-reader').hidden = false;
-            const desktopBtn = document.getElementById('desktop-read-btn');
-            if (desktopBtn) desktopBtn.hidden = !canDesktopRead();
-            await renderChapter();
+            document.getElementById('reader-book-title').textContent = book.title;
+            document.getElementById('desktop-read-btn').hidden = !canDesktopRead();
+            setReading(true);
+            feedback();
+            await reader.open(book, chapters.chapters, progress.progress, openedAt);
+            if (opening !== state.opening || document.getElementById('leisure-panel').hidden) return;
+            document.getElementById('novel-reader').scrollIntoView({ block: 'start' });
+            document.getElementById('reader-chapter-title').focus({ preventScroll: true });
         } catch (error) {
-            status.textContent = error.message;
+            if (opening !== state.opening) return;
+            if (state.book === book) await closeReader();
+            feedback(error.message || '无法打开这本书，请重试。', true);
         }
     }
 
-    async function renderChapter() {
-        const chapterMeta = state.chapters[state.chapterIndex];
-        if (!chapterMeta) return;
-        const chapter = await API.getNovelChapter(state.book.book_id, chapterMeta.chapter_id);
-        document.getElementById('reader-book-title').textContent = state.book.title;
-        document.getElementById('reader-chapter-title').textContent = chapter.title;
-        document.getElementById('reader-content').textContent = chapter.content;
-        document.getElementById('reader-progress').textContent = `${state.chapterIndex + 1} / ${state.chapters.length}`;
-        document.getElementById('chapter-select').value = chapterMeta.chapter_id;
-        document.getElementById('previous-chapter').disabled = state.chapterIndex === 0;
-        document.getElementById('next-chapter').disabled = state.chapterIndex >= state.chapters.length - 1;
-        document.getElementById('next-chapter').textContent = state.chapterIndex >= state.chapters.length - 1 ? '已读完' : '下一章';
-        document.getElementById('novel-reader').scrollIntoView({ block: 'start' });
-        try { await saveProgress(chapterMeta.chapter_id); } catch (error) { /* reading remains available offline */ }
-    }
-
-    function populateChapterSelect() {
-        const select = document.getElementById('chapter-select');
-        select.innerHTML = '';
-        state.chapters.forEach((chapter, index) => {
-            const option = document.createElement('option');
-            option.value = chapter.chapter_id;
-            option.textContent = `${index + 1}. ${chapter.title}`;
-            select.appendChild(option);
-        });
-    }
-
-    async function saveProgress(chapterId) {
-        if (!state.book || !chapterId) return;
-        const percent = state.chapters.length ? (state.chapterIndex + 1) / state.chapters.length : 0;
-        const saved = await API.saveNovelProgress(state.book.book_id, {
-            chapter_id: chapterId,
-            position: 0,
-            percent,
-            content_version: state.book.content_version,
-            client_updated_at_utc: new Date().toISOString(),
-            request_id: requestId()
-        });
-        state.progressByBook.set(state.book.book_id, saved);
-    }
-
-    async function closeReader() {
-        if (state.leisureSession?.session_id) {
-            try { await API.closeLeisureSession(state.leisureSession.session_id); } catch (error) { /* keep local UI responsive */ }
-        }
+    async function closeReader(cancelOpening = true) {
+        if (cancelOpening) ++state.opening;
+        const session = state.leisureSession;
         state.leisureSession = null;
-        closeEmbeddedBrowser();
-        document.getElementById('novel-reader').hidden = true;
-        document.getElementById('workspace-title').textContent = '项目资料';
+        state.book = null;
+        const save = reader.close();
+        setReading(false);
+        feedback('', false, 'reader-feedback');
+        if (session?.session_id) {
+            try { await API.closeLeisureSession(session.session_id); } catch (_) { /* keep browsing */ }
+        }
+        await save;
         renderLibrary();
     }
 
-    function bindEvents() {
-        document.querySelectorAll('.want-tab').forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab)));
-        const composer = document.getElementById('workspace-composer');
-        const queryInput = document.getElementById('workspace-query');
-        const send = document.getElementById('workspace-send');
-        const sidebar = document.getElementById('workspace-sidebar');
-        const toggle = document.getElementById('sidebar-toggle');
-        setSidebar(!narrowWorkspace.matches);
-        narrowWorkspace.addEventListener('change', () => setSidebar(!narrowWorkspace.matches));
-        toggle.addEventListener('click', () => setSidebar(sidebar.hidden));
-        document.addEventListener('keydown', event => {
-            if (event.key === 'Escape' && narrowWorkspace.matches && !sidebar.hidden && document.body.classList.contains('leisure-mode')) {
-                setSidebar(false);
-                toggle.focus();
-            }
-        });
-        const showLibrary = async (home = false) => {
-            closeEmbeddedBrowser();
-            if (state.leisureSession) await closeReader();
-            state.query = '';
-            queryInput.value = '';
-            send.disabled = true;
-            const messages = document.getElementById('workspace-messages');
-            messages.querySelectorAll('.workspace-user').forEach(turn => turn.remove());
-            document.getElementById('bili-video-bar').hidden = true;
-            setWorkspaceView(home, home ? '新建会话' : '项目资料');
-            renderLibrary();
-            messages.scrollTop = 0;
-            if (home) queryInput.focus();
-        };
-        document.getElementById('workspace-home').addEventListener('click', () => showLibrary(true));
-        document.getElementById('workspace-library').addEventListener('click', () => showLibrary());
-        document.getElementById('browse-library').addEventListener('click', () => showLibrary());
-        document.getElementById('workspace-search').addEventListener('click', () => {
-            if (narrowWorkspace.matches) setSidebar(false);
-            queryInput.focus();
-        });
-        const browseWeb = document.getElementById('browse-web');
-        browseWeb.hidden = !canDesktopFeed();
-        browseWeb.addEventListener('click', async () => {
-            await showLibrary();
-            document.getElementById('feed-channel-select').focus();
-        });
-        queryInput.addEventListener('input', () => { send.disabled = !queryInput.value.trim(); });
-        composer.addEventListener('submit', async event => {
+    async function returnToShelf() {
+        const bookId = state.book?.book_id;
+        const closing = closeReader();
+        const heading = document.getElementById('bookshelf-heading');
+        heading.focus();
+        await closing;
+        if (document.activeElement !== heading) return;
+        const target = Array.from(document.querySelectorAll('[data-read]'))
+            .find(button => button.dataset.bookId === bookId);
+        target?.focus();
+    }
+
+    function bindTabs() {
+        const tabs = Array.from(document.querySelectorAll('.want-tab'));
+        tabs.forEach(button => button.addEventListener('click', () => selectTab(button.dataset.tab, true)));
+        document.querySelector('.want-tabs').addEventListener('keydown', event => {
+            const index = tabs.indexOf(event.target);
+            if (index === -1) return;
+            const next = {
+                ArrowLeft: (index - 1 + tabs.length) % tabs.length,
+                ArrowRight: (index + 1) % tabs.length,
+                Home: 0,
+                End: tabs.length - 1
+            }[event.key];
+            if (next === undefined) return;
             event.preventDefault();
-            const query = queryInput.value.trim();
-            if (!query) return;
-            if (state.leisureSession) await closeReader();
-            closeEmbeddedBrowser();
-            setWorkspaceView(false, query);
-            appendUserTurn(query);
-            const messages = document.getElementById('workspace-messages');
-            messages.insertBefore(document.getElementById('leisure-library'), document.getElementById('novel-reader'));
-            state.query = query;
-            queryInput.value = '';
-            send.disabled = true;
+            const tab = tabs[next];
+            selectTab(tab.dataset.tab, true);
+            tab.focus();
+        });
+    }
+
+    function bindSearch() {
+        const composer = document.getElementById('workspace-composer');
+        const query = document.getElementById('workspace-query');
+        const clear = document.getElementById('clear-book-search');
+        composer.addEventListener('submit', event => {
+            event.preventDefault();
+            state.query = query.value.trim();
+            clear.hidden = !state.query;
             renderLibrary();
-            document.getElementById('leisure-library').scrollIntoView({ block: 'start' });
         });
-        queryInput.addEventListener('keydown', event => {
-            if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-                event.preventDefault();
-                composer.requestSubmit();
-            }
+        clear.addEventListener('click', () => {
+            resetSearch();
+            query.focus();
         });
-        document.getElementById('start-learning').addEventListener('click', () => {
-            window.location.href = `learn.html?pet_id=${encodeURIComponent(state.petId)}`;
+        query.addEventListener('search', () => {
+            if (!query.value && state.query) resetSearch();
         });
+    }
+
+    function bindBrowser() {
+        if (!canDesktopFeed()) return;
+        document.getElementById('leisure-web').hidden = false;
         const feedSelect = document.getElementById('feed-channel-select');
-        if (feedSelect) {
-            feedSelect.hidden = !canDesktopFeed();
-            feedSelect.addEventListener('change', async () => {
-                const channel = feedSelect.value;
-                if (channel) {
-                    const option = feedSelect.options[feedSelect.selectedIndex];
-                    await openEmbeddedFeed({ type: 'channel', channel }, `打开${option?.textContent || '网页'}`);
-                }
-                feedSelect.value = '';
-            });
-        }
-        // 摸鱼·B 站视频作为一条新的 Codex 回复嵌入当前会话,不再弹出独立窗口。
-        const playBiliBtn = document.getElementById('play-bili-video-btn');
+        const playBili = document.getElementById('play-bili-video-btn');
         const biliBar = document.getElementById('bili-video-bar');
         const biliInput = document.getElementById('bili-video-input');
         const biliGo = document.getElementById('bili-video-go');
-        if (playBiliBtn && biliBar && biliInput && biliGo && canDesktopFeed()) {
-            playBiliBtn.hidden = false;
-            playBiliBtn.addEventListener('click', () => {
-                biliBar.hidden = !biliBar.hidden;
-                if (!biliBar.hidden) biliInput.focus();
-            });
-            const playBiliNow = async () => {
-                const value = biliInput.value.trim();
-                if (!value) {
-                    biliInput.focus();
-                    return;
-                }
-                const status = document.getElementById('leisure-status');
-                biliGo.disabled = true;
-                if (status) status.textContent = '正在解析链接…';
-                try {
-                    const result = await openEmbeddedFeed({ type: 'video', input: value }, `播放 B 站视频：${value}`);
-                    if (result && result.ok) {
-                        biliInput.value = '';
-                        biliBar.hidden = true;
-                        if (status) status.textContent = '已嵌入 Codex 回复';
-                    } else {
-                        if (status) status.textContent = (result && result.error) || '链接解析失败';
-                    }
-                } catch (error) {
-                    if (status) status.textContent = '播放请求失败：' + error.message;
-                } finally {
-                    biliGo.disabled = false;
-                }
-            };
-            biliGo.addEventListener('click', playBiliNow);
-            biliInput.addEventListener('keydown', (event) => {
-                if (event.key === 'Enter') playBiliNow();
-            });
-        } else if (playBiliBtn) {
-            playBiliBtn.hidden = true;
-        }
+
+        playBili.hidden = false;
+        feedSelect.addEventListener('change', async () => {
+            if (!feedSelect.value) return;
+            feedSelect.disabled = true;
+            feedback('正在打开网页…');
+            try {
+                await openEmbeddedFeed({ type: 'channel', channel: feedSelect.value });
+            } catch (error) {
+                feedback(error.message || '网页打开失败', true);
+            } finally {
+                feedSelect.disabled = false;
+                feedSelect.value = '';
+            }
+        });
+        playBili.addEventListener('click', () => {
+            if (biliBar.hidden) {
+                biliBar.hidden = false;
+                playBili.setAttribute('aria-expanded', 'true');
+                biliInput.focus();
+            } else hideVideoInput();
+        });
+        const play = async () => {
+            const value = biliInput.value.trim();
+            if (!value) {
+                biliInput.focus();
+                return;
+            }
+            biliGo.disabled = true;
+            feedback('正在解析链接…');
+            try {
+                await openEmbeddedFeed({ type: 'video', input: value });
+                biliInput.value = '';
+                hideVideoInput();
+            } catch (error) {
+                feedback(error.message || '链接解析失败', true);
+            } finally {
+                biliGo.disabled = false;
+            }
+        };
+        biliGo.addEventListener('click', play);
+        biliInput.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && !event.isComposing && !biliGo.disabled) play();
+            if (event.key === 'Escape' && !event.isComposing) {
+                hideVideoInput();
+                playBili.focus();
+            }
+        });
+    }
+
+    function bindEvents() {
+        bindTabs();
+        bindSearch();
+        bindBrowser();
+        document.getElementById('start-learning').addEventListener('click', () => {
+            window.location.href = `learn.html?pet_id=${encodeURIComponent(state.petId)}`;
+        });
         const importBtn = document.getElementById('import-novel-btn');
         const fileInput = document.getElementById('novel-file-input');
-        if (importBtn && fileInput) {
-            importBtn.addEventListener('click', () => fileInput.click());
-            fileInput.addEventListener('change', async () => {
-                const file = fileInput.files && fileInput.files[0];
-                fileInput.value = '';
-                if (!file) return;
-                await showLibrary();
-                const status = document.getElementById('leisure-status');
-                status.textContent = '正在导入…';
-                try {
-                    const result = await API.importNovel(file);
-                    await loadLibrary();
-                    status.textContent = `已导入《${result.book.title}》(${result.book.chapter_count} 章)`;
-                } catch (error) {
-                    status.textContent = error.message || '导入失败';
-                }
-            });
-        }
-        document.getElementById('close-reader').addEventListener('click', closeReader);
-        const desktopReadBtn = document.getElementById('desktop-read-btn');
-        if (desktopReadBtn) {
-            desktopReadBtn.addEventListener('click', () => {
-                if (state.book) readOnDesktop(state.book);
-            });
-        }
-        document.getElementById('previous-chapter').addEventListener('click', async () => {
-            if (state.chapterIndex > 0) { state.chapterIndex -= 1; await renderChapter(); }
+        importBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', async () => {
+            const [file] = fileInput.files;
+            fileInput.value = '';
+            if (!file) return;
+            importBtn.disabled = true;
+            feedback('正在导入…');
+            try {
+                const result = await API.importNovel(file);
+                await loadLibrary();
+                resetSearch();
+                feedback(`已导入《${result.book.title}》（${result.book.chapter_count} 章）`);
+            } catch (error) {
+                feedback(error.message || '导入失败', true);
+            } finally {
+                importBtn.disabled = false;
+            }
         });
-        document.getElementById('next-chapter').addEventListener('click', async () => {
-            if (state.chapterIndex < state.chapters.length - 1) { state.chapterIndex += 1; await renderChapter(); }
+        document.getElementById('close-reader').addEventListener('click', returnToShelf);
+        document.getElementById('novel-reader').addEventListener('keydown', event => {
+            if (event.key === 'Escape' && !event.isComposing && !document.querySelector('.novel-recap[open]')) returnToShelf();
         });
-        document.getElementById('chapter-select').addEventListener('change', async event => {
-            const index = state.chapters.findIndex(chapter => chapter.chapter_id === event.target.value);
-            if (index >= 0) { state.chapterIndex = index; await renderChapter(); }
+        document.getElementById('desktop-read-btn').addEventListener('click', () => {
+            if (state.book) readOnDesktop(state.book);
         });
         document.getElementById('font-size-select').addEventListener('change', event => {
             state.readerSettings.fontSize = event.target.value;
@@ -666,8 +657,15 @@
         renderPetOptions();
         bindEvents();
         applyReaderSettings();
-        selectTab(new URLSearchParams(location.search).get('tab') || 'learn', false);
-        loadLibrary();
+        const params = new URLSearchParams(location.search);
+        const bookId = params.get('book_id');
+        selectTab(bookId ? 'leisure' : params.get('tab'));
+        loadLibrary().then(() => {
+            if (!bookId || state.opening) return;
+            const book = state.books.find(item => item.book_id === bookId);
+            if (book) return openBook(book);
+            feedback(state.libraryStatus || '当前书架中未找到这本书。', true);
+        });
         initVisitEntry();
     }
 

@@ -382,7 +382,12 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_application_lifespan_runs_and_stops_memory_worker(self):
         from backend.services.memory_worker import memory_worker
+        self.assertIsNone(memory_worker.wakeup)
+        memory_worker.notify()
         async with app.router.lifespan_context(app):
+            task = memory_worker.task
+            await memory_worker.start()
+            self.assertIs(task, memory_worker.task)
             self.assertIsNotNone(memory_worker.task)
             source=await memory_service.save_message(self.dog,'user','我住北京')
             memory_worker.notify()
@@ -394,6 +399,8 @@ class MemoryTests(unittest.IsolatedAsyncioTestCase):
             else:
                 self.fail('Lifespan worker did not process its durable outbox')
         self.assertIsNone(memory_worker.task)
+        self.assertIsNone(memory_worker.wakeup)
+        memory_worker.notify()
 
     async def test_old_job_cannot_undo_a_manually_corrected_interest(self):
         source,ids=await self.say('我喜欢科幻')

@@ -6,13 +6,13 @@ html,
 body {
   min-height: 100%;
   margin: 0;
-  background: #fff9f2;
-  color: #3e3128;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--qa-bg, #f8f5ec);
+  color: var(--qa-ink, #243e33);
+  font-family: var(--qa-font, system-ui, sans-serif);
 }
 
 body {
-  padding: 30px;
+  padding: 26px clamp(16px, 5vw, 32px);
 }
 
 .setup-shell {
@@ -28,8 +28,8 @@ header {
   display: inline-flex;
   padding: 6px 11px;
   border-radius: 999px;
-  background: #ffe9db;
-  color: #d95f42;
+  background: var(--qa-soft, #e7efdf);
+  color: var(--qa-primary, #28543f);
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -43,7 +43,7 @@ h1 {
 
 header p,
 small {
-  color: #78685c;
+  color: var(--qa-muted, #53675a);
   line-height: 1.6;
 }
 
@@ -66,18 +66,17 @@ label > span:first-child,
 input {
   width: 100%;
   height: 44px;
-  border: 1.5px solid #e5d4c7;
+  border: 1px solid var(--qa-border, #dce3d4);
   border-radius: 13px;
   padding: 0 13px;
-  background: #fff;
-  color: #3e3128;
+  background: var(--qa-surface, #fffdf8);
+  color: inherit;
   font: inherit;
-  outline: none;
 }
 
-input:focus {
-  border-color: #ed795c;
-  box-shadow: 0 0 0 3px rgba(237, 121, 92, 0.13);
+.setup-shell :focus-visible {
+  outline: 2px solid var(--qa-primary, #28543f);
+  outline-offset: 2px;
 }
 
 .password-row {
@@ -96,18 +95,21 @@ input:focus {
 }
 
 .quiet-button {
+  min-height: 36px;
   padding: 0 14px;
-  background: #f0e7df;
-  color: #5e4d41;
+  background: var(--qa-soft, #e7efdf);
+  color: var(--qa-primary, #28543f);
+  white-space: nowrap;
 }
 
 .primary-button {
   min-height: 48px;
   padding: 0 20px;
-  background: #e76f51;
-  color: #fffaf5;
-  box-shadow: 0 10px 24px rgba(182, 76, 49, 0.2);
+  background: var(--qa-primary, #28543f);
+  color: var(--qa-surface, #fffdf8);
 }
+
+.primary-button:hover:not(:disabled) { background: var(--qa-primary-hover, #1d4231); }
 
 .primary-button:disabled {
   cursor: wait;
@@ -120,9 +122,9 @@ input:focus {
   justify-content: space-between;
   gap: 14px;
   padding: 14px;
-  border: 1px solid #eadbd0;
-  border-radius: 14px;
-  background: #fff;
+  border: 1px solid var(--qa-border, #dce3d4);
+  border-radius: var(--qa-radius, 16px);
+  background: var(--qa-surface, #fffdf8);
 }
 
 .data-card > div {
@@ -134,7 +136,7 @@ code {
   max-width: 340px;
   margin-top: 6px;
   overflow: hidden;
-  color: #78685c;
+  color: var(--qa-muted, #53675a);
   font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -143,10 +145,10 @@ code {
 .status {
   min-height: 20px;
   margin: -4px 0;
-  color: #b3462e;
+  color: var(--qa-danger, #943c36);
   font-size: 13px;
 }
 
 .status.success {
-  color: #27846f;
+  color: var(--qa-primary, #28543f);
 }

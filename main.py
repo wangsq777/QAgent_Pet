@@ -38,6 +38,12 @@ from backend.routers.custom_pets import router as custom_pets_router
 from backend.routers.visits import router as visits_router
 from backend.routers.learning import router as learning_router
 from backend.routers.memories import router as memories_router
+from backend.routers.errands import router as errands_router
+from backend.routers.life import router as life_router
+from backend.routers.stories import router as stories_router
+from backend.routers.planner import router as planner_router
+from backend.routers.briefing import router as briefing_router
+from backend.routers.users import router as users_router
 from backend.auth import AuthMiddleware
 from backend.config import settings
 from backend.logging_config import get_logger
@@ -52,11 +58,14 @@ logger = get_logger("main")
 async def lifespan(app: FastAPI):
     await init_database()
     from backend.services.memory_worker import memory_worker
+    from backend.services.errand_worker import errand_worker
     await memory_worker.start()
+    await errand_worker.start()
     logger.info("Database initialized")
     try:
         yield
     finally:
+        await errand_worker.stop()
         await memory_worker.stop()
         logger.info("Application shutdown")
 
@@ -71,6 +80,9 @@ app = FastAPI(
 origins = [o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()]
 if "*" in origins:
     logger.warning("CORS_ORIGINS contains wildcard '*' -- all origins are allowed. Set specific domains in production.")
+# Electron's file:// panel sends an unauthenticated OPTIONS preflight.
+# Handle it in CORS first. Actual API calls still go through AuthMiddleware.
+app.add_middleware(AuthMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -79,7 +91,6 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", "X-User-Id"],
 )
 
-app.add_middleware(AuthMiddleware)
 
 # 请求体大小限制（1MB）；小说导入路径单独豁免，上限由路由层控制
 class MaxBodySizeMiddleware(BaseHTTPMiddleware):
@@ -109,6 +120,12 @@ app.include_router(concerns_router)
 app.include_router(leisure_router)
 app.include_router(weather_router)
 app.include_router(memories_router)
+app.include_router(errands_router)
+app.include_router(life_router)
+app.include_router(stories_router)
+app.include_router(planner_router)
+app.include_router(briefing_router)
+app.include_router(users_router)
 
 # 纯桌面端：不再对外托管 web 前端，仅保留本地 API 服务
 @app.get("/health")

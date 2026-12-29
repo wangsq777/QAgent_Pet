@@ -11,12 +11,32 @@
 <body>
     <main class="settings-page">
         <header class="settings-header">
-            <span class="eyebrow">桌面应用设置</span>
-            <h1>桌宠与本地软件设置</h1>
-            <p>管理桌宠提醒、AI 服务和本地数据。Electron 版本会把聊天、记忆与关系数据保存在系统用户目录。</p>
+            <h1>设置</h1>
+            <p>管理桌宠提醒、AI 服务和本地数据。</p>
         </header>
 
         <section class="settings-grid">
+            <article class="setting-card" id="personal-profile" aria-labelledby="personal-profile-title">
+                <h2 id="personal-profile-title">个人资料</h2>
+                <form id="account-profile-form" class="account-profile-form">
+                    <fieldset id="account-profile-fields" aria-labelledby="personal-profile-title" disabled>
+                        <label for="account-nickname">用户名</label>
+                        <input id="account-nickname" class="setting-select" type="text" autocomplete="nickname" required>
+                        <div class="account-avatar-row">
+                            <span id="account-avatar-preview" class="app-profile-avatar" aria-hidden="true">主</span>
+                            <div class="account-avatar-actions">
+                                <button id="account-avatar-choose" class="setting-toggle" type="button" aria-describedby="account-avatar-hint">上传头像</button>
+                                <button id="account-avatar-reset" class="setting-toggle" type="button" hidden>恢复默认头像</button>
+                                <input id="account-avatar-file" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+                            </div>
+                        </div>
+                        <small id="account-avatar-hint">支持 JPG、PNG、WebP，最大 5 MB。</small>
+                        <button id="account-profile-save" class="setting-toggle enabled" type="submit">保存个人资料</button>
+                    </fieldset>
+                    <small id="account-profile-status" role="status"></small>
+                </form>
+            </article>
+
             <article class="setting-card primary-card">
                 <h2>桌宠模式</h2>
                 <p>Electron 版本支持透明置顶桌宠、轻气泡、托盘驻留和点击展开聊天。</p>
@@ -27,12 +47,6 @@
                 <h2>勿扰模式</h2>
                 <p>开启后主动提醒保持静默，桌宠和托盘仍会继续运行。</p>
                 <button id="dnd-setting-btn" class="setting-toggle">勿扰：关</button>
-            </article>
-
-            <article class="setting-card">
-                <h2>托盘与通知</h2>
-                <p>关闭桌宠窗口后应用继续在托盘驻留，可通过右键菜单再次显示。</p>
-                <span class="setting-badge">Electron 已启用</span>
             </article>
 
             <article class="setting-card">
@@ -82,7 +96,19 @@
                         <button type="button" class="setting-toggle" data-proactive-key="weather_enabled">天气推送：开</button>
                     </div>
                     <div class="proactive-option-row">
-                        <span>气泡隐私</span>
+                        <label for="quiet-start">安静时段开始</label>
+                        <input type="time" required id="quiet-start" class="setting-select">
+                    </div>
+                    <div class="proactive-option-row">
+                        <label for="quiet-end">安静时段结束</label>
+                        <input type="time" required id="quiet-end" class="setting-select">
+                    </div>
+                    <div class="proactive-option-row">
+                        <small>适用于主动提醒和定期探索，可跨夜。</small>
+                        <button type="button" class="setting-toggle" id="quiet-save" disabled>保存时段</button>
+                    </div>
+                    <div class="proactive-option-row">
+                        <label for="proactive-privacy-select">气泡隐私</label>
                         <select id="proactive-privacy-select" class="setting-select">
                             <option value="generic">只显示泛化气泡</option>
                             <option value="topic">允许显示主题气泡</option>
@@ -95,27 +121,17 @@
 
     <script src="js/shell.js?v=4"></script>
     <script src="js/api.js?v=4"></script>
+    <script src="js/settings-profile.js" defer></script>
     <script>
         initAppShell('settings');
         const btn = document.getElementById('dnd-setting-btn');
-        const sync = async () => {
-            let enabled = localStorage.getItem('qagent_dnd_mode') === 'true';
-            if (window.desktopAPI?.getConfig) {
-                const config = await window.desktopAPI.getConfig();
-                enabled = Boolean(config.dnd);
-                localStorage.setItem('qagent_dnd_mode', String(enabled));
-            }
+        const sync = enabled => {
             btn.textContent = enabled ? '勿扰：开' : '勿扰：关';
             btn.classList.toggle('enabled', enabled);
+            btn.setAttribute('aria-pressed', String(enabled));
         };
-        btn.addEventListener('click', async () => {
-            const enabled = localStorage.getItem('qagent_dnd_mode') === 'true';
-            localStorage.setItem('qagent_dnd_mode', String(!enabled));
-            if (window.desktopAPI?.setConfig) {
-                await window.desktopAPI.setConfig({ dnd: !enabled });
-            }
-            await sync();
-        });
+        window.addEventListener('qa-dnd-change', event => sync(event.detail.enabled));
+        btn.addEventListener('click', () => document.getElementById('shell-dnd-toggle').click());
 
         document.getElementById('open-desktop-pet-btn').addEventListener('click', () => {
             if (window.desktopAPI?.showPet) window.desktopAPI.showPet();
@@ -141,7 +157,7 @@
             aiButton.disabled = true;
         }
 
-        sync();
+        sync(localStorage.getItem('qagent_dnd_mode') === 'true');
 
         const autostartButton = document.getElementById('autostart-setting-btn');
         const syncAutostart = async () => {
@@ -175,10 +191,33 @@
             learning_enabled: '学习提醒',
             weather_enabled: '天气推送'
         };
+        const quietStart = document.getElementById('quiet-start');
+        const quietEnd = document.getElementById('quiet-end');
+        const saveQuiet = document.getElementById('quiet-save');
         let proactiveSettings = null;
+        saveQuiet.addEventListener('click', async () => {
+            if (!proactiveSettings || !quietStart.reportValidity() || !quietEnd.reportValidity()) return;
+            if (quietStart.value === quietEnd.value) {
+                proactiveStatus.textContent = '开始和结束时间不能相同。';
+                return;
+            }
+            saveQuiet.disabled = true;
+            try {
+                const latest = await API.getProactiveSettings();
+                await API.updateProactiveSettings({...latest, quiet_start: quietStart.value, quiet_end: quietEnd.value});
+                await syncProactive();
+            } catch (error) {
+                proactiveStatus.textContent = error.message;
+            } finally {
+                saveQuiet.disabled = false;
+            }
+        });
         const syncProactive = async () => {
             try {
                 proactiveSettings = await API.getProactiveSettings();
+                quietStart.value = proactiveSettings.quiet_start;
+                quietEnd.value = proactiveSettings.quiet_end;
+                saveQuiet.disabled = false;
                 proactiveButton.textContent = proactiveSettings.enabled ? '主动陪伴：开' : '主动陪伴：关';
                 proactiveButton.classList.toggle('enabled', Boolean(proactiveSettings.enabled));
                 proactiveStatus.textContent = `勿扰 ${proactiveSettings.quiet_start}-${proactiveSettings.quiet_end} · 每日普通互动 ${proactiveSettings.max_general_per_day} 次`;

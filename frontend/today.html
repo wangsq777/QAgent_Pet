@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>今天 · QAgent</title>
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/companion.css">
+    <link rel="stylesheet" href="css/today.css">
+</head>
+<body>
+    <main class="today">
+        <header class="day">
+            <div class="day-copy">
+                <time id="date"></time>
+                <h1 id="greeting"><span id="salutation">今天，</span><span>留点时间给自己</span></h1>
+                <p>随时找我 <kbd id="shortcut">Ctrl + Shift + Space</kbd></p>
+            </div>
+            <div class="day-pet"><img id="companion" src="images/hot_dog.png" width="504" height="580" alt=""></div>
+        </header>
+
+        <div class="today-columns">
+            <section class="today-actions" aria-labelledby="quick-heading">
+                <h2 id="quick-heading">现在想做什么？</h2>
+                <div class="quick">
+                    <button type="button" data-intent="去看看有什么好玩的" aria-controls="choice-panel" aria-expanded="false"><span class="quick-icon" data-app-icon="discover"></span><strong>去逛逛</strong><small>按兴趣找点新鲜事</small></button>
+                    <button type="button" data-intent="这部剧更新了叫我" aria-controls="choice-panel" aria-expanded="false"><span class="quick-icon" data-app-icon="screen"></span><strong>帮我追剧</strong><small>有新集数再叫我</small></button>
+                    <button type="button" data-intent="我有十分钟，陪我摸会鱼" aria-controls="choice-panel" aria-expanded="false"><span class="quick-icon" data-app-icon="want"></span><strong>摸鱼十分钟</strong><small>选好内容再计时</small></button>
+                    <button type="button" data-intent="帮我盯一下游戏价格" aria-controls="choice-panel" aria-expanded="false"><span class="quick-icon" data-app-icon="price"></span><strong>关注降价</strong><small>盯住 Steam 中国区价格</small></button>
+                    <a href="planner.html"><span class="quick-icon" data-app-icon="planner"></span><strong>生活计划</strong><small>选生日礼物，约周末</small></a>
+                    <a href="chat.html"><span class="quick-icon" data-app-icon="chat"></span><strong>聊两句</strong><small>打开完整聊天</small></a>
+                </div>
+                <section id="choice-panel" class="choice-panel" aria-label="快捷操作" hidden>
+                    <button class="text-link" id="close-choices" type="button">收起操作</button>
+                    <div id="choices" tabindex="-1" role="group" aria-label="操作结果"></div>
+                </section>
+            </section>
+
+            <section class="today-resume" aria-labelledby="recent-heading">
+                <div class="section-heading">
+                    <h2 id="recent-heading">接着上次</h2>
+                    <a class="text-link" href="want.html?tab=leisure">打开书架 <span data-app-icon="arrow"></span></a>
+                </div>
+                <div id="recent" class="resume-list" aria-live="polite"><p>正在读取最近进度…</p></div>
+                <div class="today-links">
+                    <a href="story.html"><span data-app-icon="story"></span>互动故事 <span data-app-icon="arrow"></span></a>
+                    <a href="briefing.html"><span data-app-icon="briefing"></span>事件时间线 <span data-app-icon="arrow"></span></a>
+                </div>
+            </section>
+
+            <section class="today-inbox" aria-labelledby="inbox-heading">
+                <div class="section-heading">
+                    <h2 id="inbox-heading">发现与委托</h2>
+                    <button class="text-link" id="reload" type="button"><span data-app-icon="refresh"></span>刷新</button>
+                </div>
+                <div id="inbox" class="qa-card" aria-live="polite" aria-label="委托状态"></div>
+                <a href="discover.html" class="inbox-all">查看全部委托 <span data-app-icon="arrow"></span></a>
+            </section>
+        </div>
+    </main>
+    <script src="js/api.js"></script>
+    <script src="js/shell.js"></script>
+    <script src="js/companion.js"></script>
+    <script src="js/errands.js"></script>
+    <script src="js/today.js"></script>
+</body>
+</html>

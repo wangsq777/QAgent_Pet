@@ -1,0 +1,105 @@
+body {
+    margin: 0;
+    background: var(--qa-bg);
+    color: var(--qa-ink);
+    font: 14px/1.6 var(--qa-font);
+}
+.story { max-width: 1110px; margin-inline: auto; padding: clamp(18px, 4vw, 44px) clamp(16px, 4vw, 48px) 48px; }
+.story *, .story *::before, .story *::after { box-sizing: border-box; }
+.story button { font: inherit; color: inherit; cursor: pointer; text-align: left; background: transparent; border: 0; padding: 0; }
+.story button:disabled { cursor: default; opacity: .6; }
+.story-nav, .archive-heading, #error { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.story-nav { color: var(--qa-muted); font-size: 13px; margin-bottom: 12px; }
+.story-nav a, .story #new, .story #reload, #history button { color: var(--qa-primary); text-decoration: none; font-weight: 650; }
+.story-nav a:hover, #new:hover, #reload:hover, #history button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.coast {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(180px, 47%);
+    align-items: center;
+    overflow: hidden;
+    min-height: 150px;
+    border-radius: var(--qa-radius);
+    background: var(--qa-primary);
+    color: var(--qa-surface);
+}
+.coast > div { padding: 22px clamp(18px, 4vw, 36px); }
+.coast svg { width: 100%; max-height: 180px; align-self: end; }
+.coast h1, #scene-title { font-family: "Songti SC", "Noto Serif CJK SC", SimSun, serif; }
+.coast h1 { font-size: clamp(28px, 4vw, 42px); letter-spacing: .07em; line-height: 1.24; margin: 0; }
+.coast p { margin: 7px 0 0; color: var(--qa-soft); font-size: 14px; }
+.spread { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) minmax(228px, 30%); gap: 16px; margin-top: 18px; }
+.story article, .story aside {
+    min-width: 0;
+    padding: clamp(15px, 3vw, 30px);
+    border: 1px solid var(--qa-border);
+    border-radius: var(--qa-radius);
+    background: var(--qa-surface);
+}
+.story aside { padding: clamp(15px, 2vw, 22px); }
+#chapter, #saved, #past p, #archive, #actions span { color: var(--qa-muted); font-size: 13px; }
+#chapter:not(:empty) {
+    width: fit-content;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--qa-soft);
+    color: var(--qa-primary);
+    font-weight: 650;
+}
+#scene-title { font-size: clamp(21px, 3vw, 29px); line-height: 1.4; margin: 7px 0 12px; outline: none; scroll-margin-top: 90px; }
+#prose { white-space: pre-line; overflow-wrap: anywhere; font: 17px/1.9 "Songti SC", "Noto Serif CJK SC", SimSun, serif; }
+#actions { display: grid; gap: 8px; margin: 16px 0; }
+#actions button {
+    position: relative;
+    padding: 11px 41px 11px 14px;
+    border-radius: 10px;
+    background: var(--qa-bg);
+    color: var(--qa-primary);
+    border: 1px solid var(--qa-border);
+    font-weight: 650;
+    font-size: 15px;
+}
+#actions button::after { content: "→"; position: absolute; right: 13px; top: 50%; transform: translateY(-50%); }
+#actions button:hover, #archive button:hover { background: var(--qa-soft); }
+#actions span, #archive span { display: block; font-weight: 400; margin-top: 4px; }
+#past { border-top: 1px solid var(--qa-border); padding-top: 12px; }
+#past summary { cursor: pointer; font-size: 14px; width: fit-content; }
+#past p { margin: 7px 0; }
+#history { padding-left: 21px; }
+#history li { padding: 5px 0; }
+#history button { margin-left: 8px; min-height: 34px; font-size: 13px; }
+.archive-heading { margin-bottom: 10px; flex-wrap: wrap; }
+.archive-heading h2 { font-size: 17px; margin: 0; }
+.story #new { padding: 5px 8px; border-radius: 8px; background: var(--qa-soft); }
+#archive { display: grid; gap: 6px; max-height: 50vh; overflow: auto; padding: 4px; margin: -4px; }
+#archive .archive-empty {
+    margin: 0;
+    padding: 12px;
+    border: 1px dashed var(--qa-border);
+    border-radius: 10px;
+}
+#archive button { border-radius: 9px; padding: 8px 11px; border: 1px solid var(--qa-border); }
+#archive strong { color: var(--qa-primary); font-size: 14px; }
+#archive [aria-current="true"] {
+    background: var(--qa-soft);
+    box-shadow: inset 3px 0 var(--qa-primary);
+}
+#archive time { font-size: 12px; }
+#error {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: var(--qa-danger-soft);
+    margin-top: 16px;
+    color: var(--qa-danger);
+    overflow-wrap: anywhere;
+}
+.story #reload { flex-shrink: 0; }
+.story [hidden], #saved:empty { display: none !important; }
+#saved { margin: 0 0 10px; }
+@media (max-width: 900px) {
+    .spread { grid-template-columns: minmax(0, 1fr); }
+    #archive { max-height: none; }
+}
+@media (max-width: 460px) {
+    .coast { grid-template-columns: minmax(0, 1fr) minmax(0, 35%); min-height: 112px; }
+    .coast > div { padding-right: 3px; }
+}

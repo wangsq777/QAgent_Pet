@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>发现与委托 · QAgent</title>
+    <link rel="stylesheet" href="css/shell.css">
+    <link rel="stylesheet" href="css/companion.css">
+    <link rel="stylesheet" href="css/discover.css">
+</head>
+<body>
+    <main class="discover-page">
+        <header class="discover-header">
+            <div>
+                <h1>发现与委托</h1>
+                <p>找点新鲜事，或把想持续关注的事交给桌宠。</p>
+            </div>
+            <img id="discover-pet" src="images/hot_dog.png" alt="" width="88" height="88">
+        </header>
+
+        <section aria-labelledby="discover-new">
+            <h2 id="discover-new">新建委托</h2>
+            <div class="discover-actions">
+                <button type="button" data-intent="去看看有什么好玩的" aria-expanded="false" aria-controls="discover-proposal">
+                    <span class="discover-icon" data-app-icon="discover" aria-hidden="true"></span>
+                    <strong>去逛逛</strong>
+                    <small>从 Bangumi 找点有趣的内容</small>
+                </button>
+                <button type="button" data-intent="这部剧更新了叫我" aria-expanded="false" aria-controls="discover-proposal">
+                    <span class="discover-icon" data-app-icon="screen" aria-hidden="true"></span>
+                    <strong>帮我追剧</strong>
+                    <small>TVmaze 有新集数时提醒我</small>
+                </button>
+                <button type="button" data-intent="帮我盯一下游戏价格" aria-expanded="false" aria-controls="discover-proposal">
+                    <span class="discover-icon" data-app-icon="price" aria-hidden="true"></span>
+                    <strong>关注降价</strong>
+                    <small>盯一个 Steam 中国区游戏的价格</small>
+                </button>
+            </div>
+            <section class="discover-proposal" id="discover-proposal" aria-label="新委托详情" hidden>
+                <button id="discover-close" class="discover-text-button" type="button">关闭</button>
+                <div id="discover-draft" aria-live="polite"></div>
+            </section>
+        </section>
+
+        <section aria-labelledby="discover-existing">
+            <header class="discover-section-heading">
+                <h2 id="discover-existing">我的委托</h2>
+                <button type="button" id="discover-refresh" class="discover-text-button">刷新</button>
+            </header>
+            <div id="discover-jobs" aria-live="polite"></div>
+        </section>
+    </main>
+    <script src="js/api.js"></script>
+    <script src="js/shell.js"></script>
+    <script src="js/companion.js"></script>
+    <script src="js/errands.js"></script>
+    <script src="js/discover.js"></script>
+</body>
+</html>

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>开始使用 QAgent Pet</title>
+  <link rel="stylesheet" href="../../frontend/css/theme.css">
   <link rel="stylesheet" href="setup.css">
 </head>
 <body>
@@ -11,7 +12,7 @@
     <header>
       <span class="eyebrow">QAgent Pet</span>
       <h1 id="setupTitle">让宠物住进你的电脑</h1>
-      <p>配置一次 AI 服务后，桌宠会自动启动本地核心。聊天、记忆和关系数据只保存在你的用户数据目录。</p>
+      <p>使用模型时，会向下方服务发送消息、相关记忆及必要上下文。可直接关闭此窗，继续本地阅读和休闲。</p>
     </header>
 
     <form id="setupForm" novalidate>
@@ -44,7 +45,7 @@
       </div>
 
       <p id="status" class="status" role="status" aria-live="polite"></p>
-      <button id="submitButton" class="primary-button" type="submit">保存并启动桌宠</button>
+      <button id="submitButton" class="primary-button" type="submit">保存并重启桌宠</button>
     </form>
   </main>
   <script src="setup.js"></script>

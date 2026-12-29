@@ -1,0 +1,181 @@
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    color: var(--qa-ink);
+    background: var(--qa-bg);
+    font: 14px/1.65 var(--qa-font);
+}
+
+.discover-page {
+    width: min(1100px, calc(100% - 64px));
+    margin-inline: auto;
+    padding-block: 32px 48px;
+}
+
+.discover-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    min-height: 140px;
+    padding: 22px clamp(18px, 3vw, 36px);
+    border: 1px solid var(--qa-border);
+    border-radius: var(--qa-radius);
+    background: var(--qa-soft);
+}
+
+.discover-header h1 {
+    margin: 0 0 5px;
+    font-size: clamp(28px, 3vw, 40px);
+    line-height: 1.2;
+}
+
+.discover-header p {
+    margin: 0;
+    color: var(--qa-muted);
+    overflow-wrap: anywhere;
+}
+
+.discover-header img {
+    flex: none;
+    width: 88px;
+    height: 88px;
+    object-fit: cover;
+    border: 3px solid var(--qa-surface);
+    border-radius: 50%;
+}
+
+.discover-page > section { margin-top: 26px; }
+
+.discover-page h2 {
+    margin: 0 0 10px;
+    font-size: 19px;
+}
+
+.discover-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.discover-actions > button {
+    display: grid;
+    grid-template-columns: 38px minmax(0, 1fr);
+    align-items: center;
+    gap: 3px 11px;
+    min-height: 78px;
+    padding: 13px;
+    border: 1px solid var(--qa-border);
+    border-radius: var(--qa-radius);
+    color: inherit;
+    background: var(--qa-surface);
+    text-align: left;
+    font: inherit;
+    cursor: pointer;
+}
+
+.discover-actions > button:hover,
+.discover-actions > button[aria-expanded="true"] {
+    border-color: var(--qa-primary);
+    background: var(--qa-soft);
+}
+
+.discover-actions small {
+    align-self: start;
+    color: var(--qa-muted);
+    font-size: 12px;
+}
+
+.discover-icon {
+    grid-row: span 2;
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--qa-soft);
+    color: var(--qa-primary);
+}
+
+.discover-icon svg { width: 19px; height: 19px; }
+
+.discover-actions > :nth-child(2) .discover-icon { background: var(--qa-accent); }
+
+.discover-proposal {
+    position: relative;
+    margin-top: 12px;
+    padding: 16px;
+    border: 1px solid var(--qa-border);
+    border-radius: var(--qa-radius);
+    background: var(--qa-surface);
+}
+
+#discover-close { float: right; }
+
+#discover-draft > .qa-card,
+#discover-jobs > .qa-card {
+    width: 100%;
+    max-width: none;
+    align-self: stretch;
+}
+
+#discover-draft > .qa-card {
+    padding: 4px 0 0;
+    border: 0;
+    background: transparent;
+}
+
+#discover-draft :is(input, select) { max-width: 400px; }
+
+.discover-section-heading {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.discover-section-heading h2 { margin: 0; }
+
+.discover-text-button {
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 8px;
+    color: var(--qa-primary);
+    background: transparent;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.discover-text-button:hover { background: var(--qa-soft); }
+
+#discover-jobs > .qa-card {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-size: 14px;
+}
+
+#discover-jobs > .qa-card > :is(.qa-section, .qa-note) {
+    padding: 16px;
+    border: 1px solid var(--qa-border);
+    border-radius: var(--qa-radius);
+    background: var(--qa-surface);
+}
+
+#discover-jobs > .qa-card > .qa-section > h4 { font-size: 16px; }
+#discover-jobs > .qa-card > .qa-section > select { max-width: 250px; }
+.discover-proposal:focus-within { scroll-margin-top: calc(var(--app-topbar-height, 56px) + 12px); }
+
+@media (max-width: 850px) {
+    .discover-page { width: calc(100% - 32px); padding-top: 24px; }
+}
+
+@media (max-width: 620px) {
+    .discover-header { min-height: 0; padding-block: 16px; }
+    .discover-header img { width: 64px; height: 64px; }
+    .discover-actions { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+    .discover-actions > button { min-height: 58px; padding: 8px 12px; }
+}

@@ -4,7 +4,7 @@ from backend.schemas import LeisureSessionCreateRequest, LeisureSettingsRequest,
 from backend.services.leisure_session_service import close_session, open_session, pause_session, resume_session
 from backend.services.module_registry import get_module, list_modules
 from backend.services.novel_import_service import NovelImportError, parse_novel
-from backend.services.novel_service import save_progress
+from backend.services.novel_service import reading_recap, save_progress
 from backend.services.novel_storage_service import delete_user_book, import_book, list_user_books
 from backend.services.time_service import utc_iso
 
@@ -98,6 +98,23 @@ async def my_imports(request: Request):
         return {"books": await list_user_books(db, request.state.user_id)}
 
 
+@router.get("/recent-reading")
+async def recent_reading(request: Request):
+    async with get_db() as db:
+        cursor = await db.execute(
+            """SELECT b.book_id, b.title, p.percent, p.position, c.title AS chapter_title
+               FROM novel_progress AS p
+               JOIN novel_books AS b ON b.book_id=p.book_id
+               JOIN novel_chapters AS c ON c.book_id=b.book_id AND c.chapter_id=p.last_chapter_id
+               WHERE p.user_id=? AND p.last_read_at_utc IS NOT NULL
+                 AND p.content_version=b.content_version AND b.status='published'
+                 AND ((b.owner_user_id IS NULL AND b.content_source='builtin') OR b.owner_user_id=p.user_id)
+               ORDER BY rtrim(p.last_read_at_utc, 'Z') DESC, b.book_id LIMIT 3""",
+            (request.state.user_id,),
+        )
+        return {"books": [dict(row) for row in await cursor.fetchall()]}
+
+
 @router.post("/novels/import")
 async def import_novel(request: Request, file: UploadFile = File(...)):
     filename = file.filename or ""
@@ -161,6 +178,14 @@ async def chapter(book_id: str, chapter_id: str, request: Request):
         return dict(row)
 
 
+@router.get("/novels/{book_id}/recap")
+async def recap(book_id: str, request: Request):
+    async with get_db() as db:
+        if not await _get_visible_book(db, book_id, request.state.user_id):
+            raise HTTPException(status_code=404, detail="Book not found")
+        return await reading_recap(db, user_id=request.state.user_id, book_id=book_id)
+
+
 @router.get("/novels/{book_id}/progress")
 async def progress(book_id: str, request: Request):
     async with get_db() as db:
@@ -174,10 +199,12 @@ async def progress(book_id: str, request: Request):
 @router.put("/novels/{book_id}/progress")
 async def update_progress(book_id: str, body: NovelProgressRequest, request: Request):
     async with get_db() as db:
-        if not await _get_visible_book(db, book_id, request.state.user_id):
-            raise HTTPException(status_code=404, detail="Book not found")
         try:
-            return await save_progress(db, user_id=request.state.user_id, book_id=book_id, chapter_id=body.chapter_id, position=body.position, percent=body.percent, content_version=body.content_version, client_updated_at_utc=body.client_updated_at_utc, request_id=body.request_id)
+            return await save_progress(
+                db, user_id=request.state.user_id, book_id=book_id, chapter_id=body.chapter_id,
+                position=body.position, percent=body.percent, content_version=body.content_version,
+                client_updated_at_utc=body.client_updated_at_utc, request_id=body.request_id,
+            )
         except KeyError:
             raise HTTPException(status_code=404, detail="Book not found")
         except ValueError as exc:

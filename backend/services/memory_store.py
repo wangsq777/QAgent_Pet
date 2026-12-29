@@ -57,6 +57,10 @@ class MemoryStore:
 
     @staticmethod
     def redacted(content, source_id, exclusions):
+        # Local action turns remain in the user's transcript, but neither the
+        # raw command nor the result belongs in model context or extraction.
+        if source_id and source_id.startswith("local:"):
+            return "（本地操作，内容仅在设备上显示）"
         if any(e['source_id'] and e['source_id'] == source_id for e in exclusions):
             return '（这条消息包含已遗忘内容，已从模型上下文中移除）'
         for item in exclusions:
@@ -108,6 +112,8 @@ class MemoryStore:
                 raise
 
     async def _invalidate(self, db, user_id):
+        from .errand_service import revoke_invalid_interests
+        await revoke_invalid_interests(db, user_id)
         # Increment generation instead of deleting: an in-flight summarizer must fail its CAS.
         await db.execute("UPDATE conversation_checkpoints SET summary='',state_json='{}',through_seq=0,"
                          "generation=generation+1 WHERE session_id IN (SELECT session_id FROM pet_sessions WHERE user_id=?)",

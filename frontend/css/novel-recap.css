@@ -1,0 +1,32 @@
+.novel-recap {
+    width: min(480px, calc(100% - 32px));
+    max-height: 80%;
+    box-sizing: border-box;
+    padding: 20px 22px;
+    border: 1px solid var(--qa-border, #dce3d4);
+    border-radius: var(--qa-radius, 16px);
+    background: var(--qa-surface, #fffdf8);
+    color: var(--qa-ink, #243e33);
+    font: 14px/1.65 var(--qa-font, -apple-system, "PingFang SC", sans-serif);
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.novel-recap::backdrop { background: #152d20a0; }
+.novel-recap h2 { margin: 0; font-size: 18px; }
+.novel-recap h3 { margin: 14px 0 4px; font-size: 13px; color: var(--qa-primary, #28543f); }
+.novel-recap p { margin: 4px 0; white-space: pre-wrap; }
+.novel-recap section > p:first-child { font-size: 13px; color: var(--qa-muted, #53675a); }
+
+.novel-recap button {
+    float: right;
+    padding: 4px 8px;
+    border: 1px solid var(--qa-border, #dce3d4);
+    border-radius: 8px;
+    color: var(--qa-primary, #28543f);
+    background: var(--qa-soft, #e7efdf);
+    font: inherit;
+    cursor: pointer;
+}
+
+.novel-recap button:focus-visible { outline: 2px solid var(--qa-focus, #4d764f); outline-offset: 2px; }

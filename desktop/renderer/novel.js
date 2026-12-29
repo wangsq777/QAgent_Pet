@@ -8,24 +8,19 @@
   const state = {
     books: [],
     book: null,
-    chapters: [],
-    chapterIndex: 0,
+    opening: 0,
     session: null
   };
 
   const els = {
     shell: document.querySelector('.novel-shell'),
     bookTitle: document.getElementById('novel-book-title'),
+    operation: document.getElementById('novel-operation'),
     library: document.getElementById('novel-library'),
     libraryStatus: document.getElementById('novel-library-status'),
     bookList: document.getElementById('novel-book-list'),
     reader: document.getElementById('novel-reader'),
-    chapterTitle: document.getElementById('reader-chapter-title'),
-    chapterSelect: document.getElementById('chapter-select'),
     readerContent: document.getElementById('reader-content'),
-    readerProgress: document.getElementById('reader-progress'),
-    prevChapter: document.getElementById('prev-chapter'),
-    nextChapter: document.getElementById('next-chapter'),
     backBtn: document.getElementById('novel-back'),
     importBtn: document.getElementById('novel-import'),
     closeBtn: document.getElementById('novel-close'),
@@ -35,9 +30,7 @@
     swatches: document.querySelectorAll('.swatch')
   };
 
-  function requestId() {
-    return (crypto.randomUUID ? crypto.randomUUID() : `r-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  }
+  const reader = NovelReader.create(window.desktopAPI);
 
   function escapeHtml(value) {
     const div = document.createElement('div');
@@ -65,6 +58,7 @@
     const px = Math.max(13, Math.min(26, Math.round(Number(value) || 15)));
     if (els.fontSizeInput) els.fontSizeInput.value = String(px);
     els.shell.style.setProperty('--reader-font-size', `${px}px`);
+    reader.align();
     try { localStorage.setItem(FONT_SIZE_KEY, String(px)); } catch (_) {}
   }
 
@@ -72,7 +66,7 @@
     const valid = /^\d{1,3},\s?\d{1,3},\s?\d{1,3}$/.test(rgb || '');
     if (!valid) return;
     els.shell.style.setProperty('--text-rgb', rgb);
-    els.swatches.forEach(btn => btn.classList.toggle('active', btn.dataset.textRgb === rgb));
+    els.swatches.forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.textRgb === rgb)));
     try { localStorage.setItem(TEXT_COLOR_KEY, rgb); } catch (_) {}
   }
 
@@ -98,146 +92,130 @@
   }
 
   async function ensureBackend() {
-    if (!window.desktopAPI) return false;
-    const result = await window.desktopAPI.ensureBackend();
-    if (!result.ok) {
-      els.libraryStatus.textContent = result.error || '后端启动失败';
+    try {
+      const result = await window.desktopAPI.ensureBackend();
+      if (!result.ok) throw new Error(result.error || '后端启动失败');
+      await window.desktopAPI.ensureSession();
+      return true;
+    } catch (error) {
+      setLibraryStatus(error.message || '连接失败，请稍后重试', 'error');
       return false;
     }
-    await window.desktopAPI.ensureSession();
-    return true;
+  }
+
+  function setLibraryStatus(text, status = '') {
+    els.libraryStatus.dataset.state = status;
+    els.libraryStatus.textContent = text;
+  }
+
+  function reportOperation(text, status = '') {
+    els.operation.dataset.state = status;
+    els.operation.textContent = text;
+    els.operation.hidden = !text;
   }
 
   async function loadLibrary() {
-    els.libraryStatus.textContent = '正在加载…';
-    els.bookList.innerHTML = '';
+    setLibraryStatus('正在加载…');
+    els.bookList.replaceChildren();
     try {
       const response = await window.desktopAPI.listNovels();
       state.books = response.books || [];
       renderLibrary();
     } catch (error) {
-      els.libraryStatus.textContent = error.message || '加载失败';
+      setLibraryStatus(error.message || '书架加载失败', 'error');
     }
   }
 
   function renderLibrary() {
-    els.bookList.innerHTML = '';
+    els.bookList.replaceChildren();
     if (!state.books.length) {
-      els.libraryStatus.textContent = '书架暂时是空的，点右上角 + 导入小说';
+      setLibraryStatus('', 'empty');
+      const heading = document.createElement('strong');
+      heading.textContent = '书架暂时是空的';
+      els.libraryStatus.append(heading, '点「导入」添加 TXT、EPUB 或 DOCX 小说。');
       return;
     }
-    els.libraryStatus.textContent = `${state.books.length} 本读物`;
+    setLibraryStatus(`${state.books.length} 本读物`);
     for (const book of state.books) {
       const li = document.createElement('li');
-      li.className = 'book-item';
-      li.innerHTML = `
-        <div class="book-cover">阅</div>
-        <div class="book-info">
-          <h3>${escapeHtml(book.title)}</h3>
-          <small>${escapeHtml(book.author || '')}</small>
-          <p>${escapeHtml(book.description || '')}</p>
-          <div class="book-progress">
-            <div class="bar"><span style="width:0%"></span></div>
+      const button = document.createElement('button');
+      button.className = 'book-item';
+      button.type = 'button';
+      button.dataset.bookId = book.book_id;
+      button.innerHTML = `
+        <span class="book-cover" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v14"/>
+          </svg>
+        </span>
+        <span class="book-info">
+          <strong>${escapeHtml(book.title)}</strong>
+          <small>${escapeHtml(book.author)}</small>
+          <span class="book-description">${escapeHtml(book.description)}</span>
+          <span class="book-progress">
+            <span class="bar" aria-hidden="true"><span style="width:0%"></span></span>
             <small data-progress></small>
-          </div>
-        </div>`;
-      li.addEventListener('click', () => openBook(book));
+          </span>
+        </span>
+        <span class="book-indicator" aria-hidden="true">›</span>`;
+      button.addEventListener('click', () => openBook(book));
+      li.appendChild(button);
       els.bookList.appendChild(li);
       window.desktopAPI.getNovelProgress(book.book_id)
         .then(res => {
           const progress = res.progress;
-          const percent = progress ? Math.round((progress.percent || 0) * 100) : 0;
+          const percent = NovelReader.displayPercent(progress);
           const bar = li.querySelector('.book-progress .bar span');
           const text = li.querySelector('[data-progress]');
           if (bar) bar.style.width = `${percent}%`;
-          if (text) text.textContent = percent >= 100 ? '已读完' : percent > 0 ? `已读 ${percent}%` : '';
+          if (text) text.textContent = percent >= 100 ? '已读完' : percent > 0 ? `已读 ${percent}%` : progress ? '阅读中' : '未读';
         })
         .catch(() => {});
     }
   }
 
   async function openBook(book) {
+    const opening = ++state.opening;
+    const openedAt = Date.now();
     try {
-      els.libraryStatus.textContent = '正在打开…';
+      setLibraryStatus('正在打开…');
+      if (state.book) await Promise.all([reader.close(), closeSessionIfAny()]);
+      if (opening !== state.opening) return;
       const [chaptersRes, progressRes, session] = await Promise.all([
         window.desktopAPI.listNovelChapters(book.book_id),
         window.desktopAPI.getNovelProgress(book.book_id),
         window.desktopAPI.openNovelSession(book.book_id)
       ]);
+      if (opening !== state.opening) return;
       state.book = book;
-      state.chapters = chaptersRes.chapters || [];
       state.session = session;
-      const savedChapter = progressRes.progress && progressRes.progress.last_chapter_id;
-      const savedIndex = state.chapters.findIndex(ch => ch.chapter_id === savedChapter);
-      state.chapterIndex = savedIndex >= 0 ? savedIndex : 0;
-
       els.library.hidden = true;
       els.reader.hidden = false;
       els.backBtn.hidden = false;
       els.bookTitle.textContent = book.title;
-      populateChapterSelect();
-      await renderChapter();
+      els.readerContent.focus({ preventScroll: true });
+      await reader.open(book, chaptersRes.chapters, progressRes.progress, openedAt);
     } catch (error) {
-      els.libraryStatus.textContent = error.message || '打开失败';
-    }
-  }
-
-  function populateChapterSelect() {
-    els.chapterSelect.innerHTML = '';
-    state.chapters.forEach((chapter, index) => {
-      const option = document.createElement('option');
-      option.value = chapter.chapter_id;
-      option.textContent = `${index + 1}. ${chapter.title}`;
-      els.chapterSelect.appendChild(option);
-    });
-  }
-
-  async function renderChapter() {
-    const meta = state.chapters[state.chapterIndex];
-    if (!meta || !state.book) return;
-    try {
-      const chapter = await window.desktopAPI.getNovelChapter(state.book.book_id, meta.chapter_id);
-      els.chapterTitle.textContent = chapter.title;
-      els.readerContent.textContent = chapter.content;
-      els.readerProgress.textContent = `${state.chapterIndex + 1} / ${state.chapters.length}`;
-      els.chapterSelect.value = meta.chapter_id;
-      els.prevChapter.disabled = state.chapterIndex === 0;
-      els.nextChapter.disabled = state.chapterIndex >= state.chapters.length - 1;
-      els.nextChapter.textContent = state.chapterIndex >= state.chapters.length - 1 ? '已读完' : '下一章';
-      els.readerContent.scrollTop = 0;
-      await saveProgress(meta.chapter_id);
-    } catch (error) {
-      els.readerContent.textContent = '加载章节失败: ' + (error.message || '');
-    }
-  }
-
-  async function saveProgress(chapterId) {
-    if (!state.book || !chapterId) return;
-    const percent = state.chapters.length ? (state.chapterIndex + 1) / state.chapters.length : 0;
-    try {
-      await window.desktopAPI.saveNovelProgress(state.book.book_id, {
-        chapter_id: chapterId,
-        position: 0,
-        percent,
-        content_version: state.book.content_version || '1.0.0',
-        client_updated_at_utc: new Date().toISOString(),
-        request_id: requestId()
-      });
-    } catch (_) {
-      // 离线时保持本地可读,不阻塞阅读
+      if (opening !== state.opening) return;
+      state.book = null;
+      closeSessionIfAny();
+      revealLibrary();
+      focusBook(book.book_id);
+      setLibraryStatus(error.message || '打开失败', 'error');
     }
   }
 
   async function closeSessionIfAny() {
     if (state.session && state.session.session_id) {
-      try { await window.desktopAPI.closeNovelSession(state.session.session_id); } catch (_) {}
+      const { session_id } = state.session;
       state.session = null;
+      try { await window.desktopAPI.closeNovelSession(session_id); } catch (_) {}
     }
   }
 
   async function openBookById(bookId) {
     if (!bookId) return;
-    if (!state.books.length) {
+    if (!state.books.some(book => book.book_id === bookId)) {
       const ok = await ensureBackend();
       if (!ok) return;
       await loadLibrary();
@@ -245,51 +223,63 @@
     const book = state.books.find(item => item.book_id === bookId);
     if (!book) {
       // 书籍可能属于另一个账号(归属隔离),桌宠端不可见
-      els.reader.hidden = true;
-      els.library.hidden = false;
-      els.backBtn.hidden = true;
-      els.libraryStatus.textContent = '这本书在当前桌面账号下不可见,请在桌宠端导入后再读';
+      ++state.opening;
+      state.book = null;
+      await Promise.all([reader.close(), closeSessionIfAny()]);
+      revealLibrary();
+      setLibraryStatus('请先用当前桌面账号导入这本书。', 'error');
       return;
     }
     if (state.book && state.book.book_id === book.book_id && !els.reader.hidden) {
-      return; // 已经在读这本,不打断当前位置
+      await reader.refresh();
+      return;
     }
-    await closeSessionIfAny();
     await openBook(book);
   }
 
-  function showLibrary() {
-    closeSessionIfAny();
+  async function showLibrary() {
+    const opening = ++state.opening;
+    const bookId = state.book?.book_id;
     state.book = null;
-    state.chapters = [];
+    await Promise.all([reader.close(), closeSessionIfAny()]);
+    if (opening !== state.opening) return;
+    revealLibrary();
+    await loadLibrary();
+    if (opening === state.opening) focusBook(bookId);
+  }
+
+  function revealLibrary() {
     els.reader.hidden = true;
     els.library.hidden = false;
     els.backBtn.hidden = true;
-    els.bookTitle.textContent = '小说';
-    loadLibrary();
+    els.bookTitle.textContent = '书架';
+  }
+
+  function focusBook(bookId) {
+    const bookButton = Array.from(els.bookList.querySelectorAll('.book-item'))
+      .find(button => button.dataset.bookId === bookId);
+    (bookButton || els.importBtn).focus();
   }
 
   async function importNovel() {
+    els.importBtn.disabled = true;
+    reportOperation('正在导入…');
     try {
-      els.libraryStatus.textContent = '正在导入…';
       const result = await window.desktopAPI.importNovel();
-      if (result && result.canceled) {
-        loadLibrary();
-        return;
-      }
-      if (result && result.book) {
-        els.libraryStatus.textContent = `已导入《${result.book.title}》(${result.book.chapter_count} 章)`;
-      }
+      if (result?.canceled) return reportOperation('');
+      reportOperation(result?.book ? `已导入《${result.book.title}》 · ${result.book.chapter_count} 章` : '导入完成');
       await loadLibrary();
     } catch (error) {
-      els.libraryStatus.textContent = error.message || '导入失败';
-      loadLibrary();
+      reportOperation(error.message || '导入失败', 'error');
+    } finally {
+      els.importBtn.disabled = false;
     }
   }
 
   function bindEvents() {
     els.backBtn.addEventListener('click', showLibrary);
     els.closeBtn.addEventListener('click', () => {
+      reader.flush();
       closeSessionIfAny();
       if (window.desktopAPI.hideNovel) window.desktopAPI.hideNovel();
     });
@@ -299,36 +289,11 @@
     els.fontSizeInput.addEventListener('input', () => setFontSize(els.fontSizeInput.value));
     els.swatches.forEach(btn => btn.addEventListener('click', () => setTextColor(btn.dataset.textRgb)));
 
-    els.prevChapter.addEventListener('click', async () => {
-      if (state.chapterIndex > 0) {
-        state.chapterIndex -= 1;
-        await renderChapter();
-      }
-    });
-    els.nextChapter.addEventListener('click', async () => {
-      if (state.chapterIndex < state.chapters.length - 1) {
-        state.chapterIndex += 1;
-        await renderChapter();
-      }
-    });
-    els.chapterSelect.addEventListener('change', async event => {
-      const index = state.chapters.findIndex(ch => ch.chapter_id === event.target.value);
-      if (index >= 0) {
-        state.chapterIndex = index;
-        await renderChapter();
-      }
-    });
-
-    // 键盘左右切换章节
-    window.addEventListener('keydown', async event => {
-      if (els.reader.hidden) return;
-      if (event.key === 'ArrowLeft' && state.chapterIndex > 0) {
-        state.chapterIndex -= 1;
-        await renderChapter();
-      } else if (event.key === 'ArrowRight' && state.chapterIndex < state.chapters.length - 1) {
-        state.chapterIndex += 1;
-        await renderChapter();
-      }
+    // 左右键切章时不抢占字号等滑块自身的方向键操作。
+    window.addEventListener('keydown', event => {
+      if (els.reader.hidden || event.target.matches('input, select')) return;
+      if (event.key === 'ArrowLeft') reader.turn(-1);
+      if (event.key === 'ArrowRight') reader.turn(1);
     });
   }
 

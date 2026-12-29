@@ -33,6 +33,14 @@ let currentConfig = null;
 let dragState = null;
 let clickMoved = false;
 let currentProactive = null;
+let baseMood = '待机';
+
+function showTask(phase) {
+  petShell.classList.toggle('is-away', phase === 'away');
+  petShell.classList.toggle('is-waiting', phase === 'waiting');
+  petShell.classList.toggle('is-back', phase === 'returned');
+  petMood.textContent = phase === 'away' ? '外出中' : phase === 'returned' ? '回来啦' : phase === 'waiting' ? '等消息' : baseMood;
+}
 
 function todayKey() {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -99,7 +107,8 @@ async function refreshStatus({ allowBubble = false } = {}) {
   try {
     currentConfig = await window.desktopAPI.getConfig();
     const status = await window.desktopAPI.getPetStatus();
-    petMood.textContent = status?.status_label || '待机';
+    baseMood = status?.status_label || '待机';
+    if (!petShell.matches('.is-away,.is-back,.is-waiting')) petMood.textContent = baseMood;
     applyPetState(status);
 
     if (currentConfig?.dnd) {
@@ -121,7 +130,7 @@ async function refreshStatus({ allowBubble = false } = {}) {
 
 async function maybeProactiveGreeting() {
   currentConfig = await window.desktopAPI.getConfig();
-  if (currentConfig.dnd) return;
+  if (currentConfig.dnd || !(await window.desktopAPI.getRuntimeInfo()).configured) return;
   if (currentConfig.last_proactive_date === todayKey()) return;
 
   try {
@@ -181,7 +190,19 @@ async function init() {
     try { await window.desktopAPI.proactiveDelivered(event.event_id, event.claim_token); } catch (error) {}
   });
 
+  window.desktopAPI.onErrandState(({ session_id, phase }) => {
+    if (session_id === currentConfig?.session_id) showTask(currentConfig.dnd ? '' : phase);
+  });
+  window.desktopAPI.onLeisureTimer(({ ended, silent }) => {
+    if (ended && !silent) showBubble('到点');
+  });
+
   window.desktopAPI.onConfigUpdated((config) => {
+    if (currentConfig?.session_id !== config.session_id || config.dnd) {
+      showTask('');
+      petBubble.hidden = true;
+      currentProactive = null;
+    }
     currentConfig = config;
     refreshPetImage();
     refreshStatus({ allowBubble: false });

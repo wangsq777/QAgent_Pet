@@ -51,7 +51,7 @@ form.addEventListener('submit', async (event) => {
   } catch (error) {
     status.textContent = error.message || '保存失败，请检查输入';
     submitButton.disabled = false;
-    submitButton.textContent = '保存并启动桌宠';
+    submitButton.textContent = '保存并重启桌宠';
   }
 });
 

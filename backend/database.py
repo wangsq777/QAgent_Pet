@@ -1,3 +1,4 @@
+import asyncio
 import os
 import sqlite3
 from datetime import datetime, timezone
@@ -236,9 +237,13 @@ async def init_database():
                 user_id TEXT PRIMARY KEY,
                 nickname TEXT NOT NULL,
                 created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+                updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                avatar_url TEXT
             )
         """)
+        user_columns = {row[1] for row in await (await db.execute("PRAGMA table_info(users)")).fetchall()}
+        if "avatar_url" not in user_columns:
+            await db.execute("ALTER TABLE users ADD COLUMN avatar_url TEXT")
 
         await db.execute("""
             CREATE TABLE IF NOT EXISTS pet_sessions (
@@ -415,6 +420,82 @@ async def init_database():
         """)
         await db.execute("CREATE INDEX IF NOT EXISTS idx_concerns_user ON concern_items(user_id, session_id, status)")
 
+        # A deleted diary entry must not reappear when the view is rebuilt.
+        # Keep opaque references only. The original chat and visits remain intact.
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS diary_exclusions (
+                session_id TEXT NOT NULL REFERENCES pet_sessions(session_id) ON DELETE CASCADE,
+                source_id TEXT NOT NULL,
+                PRIMARY KEY(session_id,source_id)
+            )
+        """)
+
+        # One durable row per explicitly approved errand. A worker reserves one
+        # remote call at a time, persisting intermediate results before the next.
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS errands (
+                id TEXT PRIMARY KEY,
+                session_id TEXT NOT NULL REFERENCES pet_sessions(session_id),
+                user_id TEXT NOT NULL REFERENCES users(user_id),
+                request_id TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK(kind IN ('discover','watch')),
+                title TEXT NOT NULL,
+                source TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                keywords_json TEXT NOT NULL DEFAULT '[]',
+                show_id INTEGER,
+                concern_id TEXT UNIQUE REFERENCES concern_items(concern_id),
+                interval_hours INTEGER CHECK(interval_hours BETWEEN 1 AND 168),
+                status TEXT NOT NULL CHECK(status IN ('queued','running','paused','completed','cancelled','failed','exhausted')),
+                message TEXT NOT NULL,
+                last_error TEXT,
+                calls_used INTEGER NOT NULL DEFAULT 0 CHECK(calls_used >= 0),
+                max_calls INTEGER NOT NULL CHECK(max_calls BETWEEN 1 AND 360),
+                lease_token TEXT,
+                lease_until TEXT,
+                state_json TEXT NOT NULL DEFAULT '{}',
+                items_json TEXT NOT NULL DEFAULT '[]',
+                steps_json TEXT NOT NULL DEFAULT '[]',
+                last_check_at_utc TEXT,
+                next_check_at_utc TEXT,
+                created_at_utc TEXT NOT NULL,
+                updated_at_utc TEXT NOT NULL,
+                UNIQUE(user_id, session_id, request_id)
+            )
+        """)
+        # Price alerts are another watch target. Keep the existing kind CHECK,
+        # all foreign keys, and outstanding leases intact on upgrade.
+        errand_columns = {row[1] for row in await (await db.execute("PRAGMA table_info(errands)")).fetchall()}
+        if "interest_id" not in errand_columns:
+            await db.execute("ALTER TABLE errands ADD COLUMN interest_id TEXT")
+        if "app_id" not in errand_columns:
+            await db.execute("ALTER TABLE errands ADD COLUMN app_id INTEGER CHECK(app_id BETWEEN 1 AND 2147483647)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_errands_due ON errands(status,next_check_at_utc)")
+        await db.execute("CREATE INDEX IF NOT EXISTS idx_errands_owner ON errands(user_id,session_id,updated_at_utc)")
+        # A request from another entry point can coalesce with an active
+        # errand. Remember its key too, even if retried after cancellation.
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS errand_request_aliases (
+                user_id TEXT NOT NULL, session_id TEXT NOT NULL, request_id TEXT NOT NULL,
+                errand_id TEXT NOT NULL REFERENCES errands(id),
+                PRIMARY KEY(user_id,session_id,request_id)
+            )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS errand_choices (
+                token TEXT PRIMARY KEY, user_id TEXT NOT NULL, session_id TEXT NOT NULL,
+                show_json TEXT NOT NULL, expires_at_utc TEXT NOT NULL
+            )
+        """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS errand_seen (
+                user_id TEXT NOT NULL, session_id TEXT NOT NULL, url TEXT NOT NULL,
+                errand_id TEXT NOT NULL REFERENCES errands(id), keyword TEXT NOT NULL,
+                category TEXT NOT NULL, disliked INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(user_id,session_id,url)
+            )
+        """)
+
         # 精确时间与生命周期字段；旧数据保留并按 needs_confirmation 迁移。
         for col_sql in [
             "ALTER TABLE schedules ADD COLUMN scheduled_at_utc DATETIME",
@@ -489,6 +570,8 @@ async def init_database():
                 FOREIGN KEY(user_id) REFERENCES users(user_id), FOREIGN KEY(book_id) REFERENCES novel_books(book_id)
             )
         """)
+        from backend.services.novel_service import init_reading_history
+        await init_reading_history(db)
         await db.execute("""
             CREATE TABLE IF NOT EXISTS leisure_sessions (
                 session_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, module_id TEXT NOT NULL,
@@ -743,7 +826,15 @@ async def init_database():
 
 @asynccontextmanager
 async def get_db() -> AsyncGenerator[aiosqlite.Connection, None]:
-    db = await aiosqlite.connect(DATABASE_PATH)
+    # A cancelled aiosqlite 0.19 connection can leave a non-daemon worker
+    # alive before the context manager reaches its normal finally block.
+    opening = asyncio.ensure_future(aiosqlite.connect(DATABASE_PATH))
+    try:
+        db = await asyncio.shield(opening)
+    except asyncio.CancelledError:
+        db = await opening
+        await db.close()
+        raise
     db.row_factory = aiosqlite.Row
     try:
         yield db

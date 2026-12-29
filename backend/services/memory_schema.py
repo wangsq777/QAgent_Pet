@@ -96,7 +96,7 @@ async def init_memory_schema(db):
                         SELECT message_id,session_id FROM messages ORDER BY created_at,rowid""")
     await db.execute("""INSERT OR IGNORE INTO memory_jobs(job_id,source_id,session_id,job_type,available_at)
                         SELECT 'extract:'||message_id,message_id,session_id,'extract',CURRENT_TIMESTAMP
-                        FROM messages WHERE role='user'""")
+                        FROM messages WHERE role='user' AND message_id NOT LIKE 'local:%'""")
     if settings.EMBEDDING_API_URL:
         await db.execute("""INSERT INTO memory_jobs(job_id,source_id,session_id,job_type,available_at)
             SELECT 'embed:'||m.memory_id,m.memory_id,COALESCE((SELECT session_id FROM memory_sources s

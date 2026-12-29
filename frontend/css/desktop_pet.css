@@ -47,7 +47,7 @@
     padding: 0 18px;
     border-radius: var(--radius-pill);
     background: var(--accent-coral);
-    color: #fffaf2;
+    color: var(--qa-surface);
     font-size: 14px;
     font-weight: 800;
     text-decoration: none;
@@ -59,9 +59,9 @@
     min-height: 430px;
     border-radius: 34px;
     background:
-        radial-gradient(circle at 20% 20%, rgba(238, 108, 77, 0.18), transparent 32%),
+        radial-gradient(circle at 20% 20%, rgba(40, 84, 63, 0.18), transparent 32%),
         radial-gradient(circle at 80% 75%, rgba(42, 157, 143, 0.13), transparent 30%),
-        #fff8f0;
+        var(--qa-soft);
     border: 1.5px solid var(--line-soft);
     box-shadow: var(--shadow-float);
     overflow: hidden;
@@ -89,12 +89,12 @@
     position: relative;
     padding: 10px 16px;
     border-radius: 999px;
-    background: #ffffff;
-    border: 1.5px solid rgba(238, 108, 77, 0.22);
+    background: var(--qa-surface);
+    border: 1.5px solid rgba(40, 84, 63, 0.22);
     color: var(--accent-coral);
     font-size: 18px;
     font-weight: 900;
-    box-shadow: 0 8px 24px rgba(80, 55, 30, 0.10);
+    box-shadow: 0 8px 24px rgb(36 62 51 / 0.10);
     animation: bubbleFloat 2.4s ease-in-out infinite;
 }
 
@@ -105,9 +105,9 @@
     bottom: -7px;
     width: 12px;
     height: 12px;
-    background: #ffffff;
-    border-right: 1.5px solid rgba(238, 108, 77, 0.22);
-    border-bottom: 1.5px solid rgba(238, 108, 77, 0.22);
+    background: var(--qa-surface);
+    border-right: 1.5px solid rgba(40, 84, 63, 0.22);
+    border-bottom: 1.5px solid rgba(40, 84, 63, 0.22);
     transform: translateX(-50%) rotate(45deg);
 }
 
@@ -116,9 +116,9 @@
     height: 148px;
     border-radius: 50%;
     object-fit: cover;
-    background: #ffffff;
+    background: var(--qa-surface);
     border: 4px solid var(--accent-coral);
-    box-shadow: 0 16px 44px rgba(238, 108, 77, 0.20);
+    box-shadow: 0 16px 44px rgba(40, 84, 63, 0.20);
     animation: petPreviewBreath 2.2s ease-in-out infinite;
 }
 

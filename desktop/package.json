@@ -25,6 +25,8 @@
     },
     "files": [
       "main.js",
+      "leisure.js",
+      "errands.js",
       "preload.js",
       "preload_web.js",
       "preload_setup.js",

@@ -38,6 +38,7 @@ class ChatResponse(BaseModel):
     memory_compressed: bool = False
     daily_share: Optional[dict] = None  # 日常分享消息（约33%概率触发）
     user_profile_updated: bool = False  # 用户画像是否更新
+    action: Optional[Dict[str, Any]] = None  # 仅由本地指令生成，历史消息不重放
 
 
 class MessageResponse(BaseModel):
